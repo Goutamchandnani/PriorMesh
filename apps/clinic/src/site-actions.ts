@@ -1,0 +1,59 @@
+import {
+  checkRequirements,
+  getSyntheticCase,
+  prepareSyntheticCase,
+  submitPriorAuthorization,
+  type DemoPresetId,
+} from "./clinic-service.js";
+
+const emptyObjectSchema = {
+  type: "object",
+  properties: {},
+  additionalProperties: false,
+} as const;
+
+export function registerClinicActions(actions: { register: (definition: Record<string, unknown>) => unknown }): void {
+  actions.register({
+    name: "check_requirements",
+    description: "Check the selected synthetic case's public prior-authorisation requirements. Sends only its coded procedure_code; call before preparing a request.",
+    effect: "read",
+    inputSchema: emptyObjectSchema,
+    execute: async () => checkRequirements(getSyntheticCase().procedure_code),
+  });
+
+  actions.register({
+    name: "prepare_prior_auth",
+    description: "Filter the selected synthetic case to the named coded fields and place only those fields in private context. Patient name, synthetic ID, date of birth and notes stay in Clinic.",
+    effect: "write",
+    inputSchema: emptyObjectSchema,
+    slyData: { writes: ["request_id", "procedure_code", "diagnosis_code", "plan_tier", "clinical_justification_code"] },
+    execute: () => {
+      const prepared = prepareSyntheticCase();
+      return { ok: true, prepared_fields: prepared.sharedFieldNames, sly_data: prepared.shared };
+    },
+  });
+
+  actions.register({
+    name: "submit_prior_auth",
+    description: "Submit the prepared synthetic coded request to the pinned payer after the browser obtains explicit visitor confirmation. Sends only request_id, procedure_code, diagnosis_code, plan_tier and optional clinical_justification_code; verifies the signed, expiring receipt before returning it.",
+    effect: "irreversible",
+    inputSchema: emptyObjectSchema,
+    slyData: { reads: ["request_id", "procedure_code", "diagnosis_code", "plan_tier", "clinical_justification_code"] },
+    execute: async (_input: unknown, context?: { slyData?: Record<string, unknown> }) => {
+      const selected = getSyntheticCase();
+      const prepared = prepareSyntheticCase(selected.id as DemoPresetId);
+      const contextFields = context?.slyData ?? {};
+      const privateContext = Object.fromEntries(Object.entries(contextFields).filter(([field]) =>
+        ["request_id", "procedure_code", "diagnosis_code", "plan_tier", "clinical_justification_code"].includes(field),
+      ));
+      const preparedFields = Object.keys(prepared.shared).sort();
+      const contextFieldsSorted = Object.keys(privateContext).sort();
+      if (JSON.stringify(contextFieldsSorted) !== JSON.stringify(preparedFields) ||
+          preparedFields.some((field) => privateContext[field] !== prepared.shared[field])) {
+        return { ok: false, reason: "Prepare the currently selected synthetic case before submitting." };
+      }
+      const decision = await submitPriorAuthorization(selected, { confirmed: true });
+      return { ok: true, receipt: decision.receipt, summary: decision.summary, verification: decision.verification };
+    },
+  });
+}

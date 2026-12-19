@@ -5,9 +5,9 @@
       "name": "priormesh_clinic",
       "front_man": "clinic_referral_assistant",
       "hocon": "./priormesh_clinic.network.json",
-      "description": "Placeholder assistant for the PriorMesh clinic referral portal.",
+      "description": "Clinic prior-authorisation portal that keeps synthetic patient details local and shares only named coded fields.",
       "tags": ["priormesh", "prior-authorisation"],
-      "sample_queries": ["What is this site?", "What can you do here?"]
+      "sample_queries": ["Check the minimum coded fields for this synthetic MRI request.", "Prepare a minimised synthetic request and verify its payer receipt."]
     }
   ],
   "llm_router": {
@@ -15,18 +15,18 @@
     "mock": false,
     "byok_router": "https://api.otari.ai/api/v1"
   },
-  "allowed_peers": [],
+  "allowed_peers": ["http://[::1]:5174"],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Phase 0 placeholder: no partner sites are called yet."
+    "note": "Closed peer policy: only the configured Payer / Healthcare Trust origin is allowed."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
     "network": "priormesh_clinic",
     "front_man": "clinic_referral_assistant",
     "available": false,
-    "reason": "This is a static Phase 0 placeholder; no MCP server is available."
+    "reason": "No MCP server is published by this site."
   },
   "theme": { "primary": "#0f5e6b" },
   "linking": {
@@ -54,6 +54,6 @@
     "version": 1,
     "module": "./site-actions.js",
     "bridge": "./bridge/action-bridge.html",
-    "agentTools": ["get_site_status"]
+    "agentTools": ["check_requirements", "prepare_prior_auth", "submit_prior_auth"]
   }
 }

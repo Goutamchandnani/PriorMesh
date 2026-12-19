@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "npm run build --workspace @priormesh/consent-receipt && vite build && node scripts/configure-peer.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "npm run build --workspace @priormesh/consent-receipt && vitest run"
   },
   "dependencies": {
+    "@priormesh/consent-receipt": "0.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
