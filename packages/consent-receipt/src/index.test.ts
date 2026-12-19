@@ -231,6 +231,8 @@ describe("named-field allowlisting", () => {
     )).toThrow("Outgoing peer request text contains a withheld value.");
     expect(() => assertNoWithheldValuesInText("Please review the MRI request.", { patient_name: "Synthetic Patient" }))
       .not.toThrow();
+    expect(() => assertNoWithheldValuesInText("Please review the MRI request.", { empty: "", whitespace: "   " }))
+      .not.toThrow();
   });
 });
 

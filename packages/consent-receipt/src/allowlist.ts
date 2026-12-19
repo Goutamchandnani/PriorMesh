@@ -63,7 +63,7 @@ export function filterAllowedFields(payload: unknown, allowedFields: unknown): F
 
 function collectStringValues(value: unknown, output: Set<string>, ancestors: Set<object>): void {
   if (typeof value === "string") {
-    const normalized = value.normalize("NFKC").toLowerCase();
+    const normalized = value.normalize("NFKC").trim().toLowerCase();
     if (normalized.length > 0) {
       output.add(normalized);
     }
