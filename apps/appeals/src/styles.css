@@ -1,0 +1,40 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #172b35;
+  background: #f5f8f8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  width: min(56rem, calc(100% - 2rem));
+  margin: 3rem auto;
+}
+
+header,
+section {
+  margin-bottom: 2rem;
+  padding: 1.5rem;
+  border: 1px solid #d5e0e3;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+h1,
+h2 {
+  color: #0f5e6b;
+}
+
+.eyebrow {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#assistant-status {
+  color: #405862;
+}
