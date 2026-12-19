@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "type": "module",
   "license": "Apache-2.0",
+  "files": ["dist", "README.md"],
+  "types": "./dist/index.d.ts",
+  "module": "./dist/index.js",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
