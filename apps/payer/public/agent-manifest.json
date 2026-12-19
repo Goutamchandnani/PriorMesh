@@ -5,9 +5,9 @@
       "name": "priormesh_payer",
       "front_man": "payer_authorisation_assistant",
       "hocon": "./priormesh_payer.network.json",
-      "description": "Placeholder assistant for the PriorMesh payer portal.",
+      "description": "Payer site for coded prior-authorisation requirements and signed synthetic decisions.",
       "tags": ["priormesh", "prior-authorisation"],
-      "sample_queries": ["What is this site?", "What can you do here?"]
+      "sample_queries": ["Which coded fields are needed for MRI-LUMBAR?", "Evaluate a synthetic prior-authorisation request."]
     }
   ],
   "llm_router": {
@@ -19,14 +19,14 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Phase 0 placeholder: no partner sites are called yet."
+    "note": "Partner sites are not configured in this phase."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
     "network": "priormesh_payer",
     "front_man": "payer_authorisation_assistant",
     "available": false,
-    "reason": "This is a static Phase 0 placeholder; no MCP server is available."
+    "reason": "No MCP server is published by this site."
   },
   "theme": { "primary": "#0f5e6b" },
   "linking": {
@@ -54,6 +54,6 @@
     "version": 1,
     "module": "./site-actions.js",
     "bridge": "./bridge/action-bridge.html",
-    "agentTools": ["get_site_status"]
+    "agentTools": ["check_requirements", "evaluate_prior_auth"]
   }
 }

@@ -16,8 +16,11 @@ describe("payer public agent files", () => {
     expect(networkEntry.hocon).toBe("./priormesh_payer.network.json");
     expect(network.tools.filter((tool: { function?: unknown }) => tool.function).length).toBeGreaterThanOrEqual(2);
     expect(network.tools.some((tool: { name: string }) => tool.name === networkEntry.front_man)).toBe(true);
-    expect(network.tools.some((tool: { toolbox?: string }) => tool.toolbox === "website_get_site_status")).toBe(true);
+    expect(network.tools.some((tool: { toolbox?: string }) => tool.toolbox === "website_check_requirements")).toBe(true);
+    expect(network.tools.some((tool: { toolbox?: string }) => tool.toolbox === "website_evaluate_prior_auth")).toBe(true);
     expect(links.networks.priormesh_payer).toEqual({});
+    expect(JSON.stringify({ manifest, network })).not.toContain("PAYER_SIGNING_KEY_JWK");
+    expect(JSON.stringify({ manifest, network })).not.toMatch(/amount\s*[:=]\s*\d+/);
 
     const visit = (value: unknown) => {
       if (Array.isArray(value)) {
@@ -36,6 +39,20 @@ describe("payer public agent files", () => {
       }
     };
     visit(network);
+  });
+
+  it("publishes only the payer's Ed25519 public key and demo notice", () => {
+    const key = JSON.parse(readPublic("payer-public-key.json"));
+
+    expect(key).toMatchObject({
+      kid: expect.any(String),
+      issuer: expect.any(String),
+      kty: "OKP",
+      crv: "Ed25519",
+      x: expect.any(String),
+    });
+    expect(key.note).toMatch(/not a production trust anchor/i);
+    expect(key).not.toHaveProperty("d");
   });
 
   it("ships the upstream runtime entry unchanged", () => {

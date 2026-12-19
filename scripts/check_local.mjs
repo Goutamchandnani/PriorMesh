@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { InMemoryNonceStore, verifyReceipt } from "@priormesh/consent-receipt";
 
 const sites = [
   { name: "clinic", network: "priormesh_clinic", url: "http://[::1]:5173/" },
@@ -63,6 +65,53 @@ async function waitUntilReady(server) {
   throw new Error(`Local site servers did not become ready within 15 seconds. ${lastState}`);
 }
 
+async function checkPayerApi() {
+  const payerOrigin = "http://[::1]:5174";
+  const clinicOrigin = "http://[::1]:5173";
+  const requirementsResponse = await fetch(`${payerOrigin}/api/requirements?procedure_code=MRI-LUMBAR`, {
+    headers: { Origin: clinicOrigin },
+  });
+  if (!requirementsResponse.ok || requirementsResponse.headers.get("access-control-allow-origin") !== clinicOrigin) {
+    throw new Error(`Payer requirements route failed its local CORS check (HTTP ${requirementsResponse.status}).`);
+  }
+  const requirements = await requirementsResponse.json();
+  if (!requirements.requires_prior_authorisation || !requirements.required_fields.includes("procedure_code")) {
+    throw new Error("Payer requirements route returned an invalid response.");
+  }
+
+  const decisionResponse = await fetch(`${payerOrigin}/api/decide`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: clinicOrigin },
+    body: JSON.stringify({
+      request_id: "local-conformance-mri-001",
+      procedure_code: "MRI-LUMBAR",
+      diagnosis_code: "M54.5",
+      plan_tier: "GOLD",
+    }),
+  });
+  if (!decisionResponse.ok || decisionResponse.headers.get("access-control-allow-origin") !== clinicOrigin) {
+    throw new Error(`Payer decision route failed its local CORS check (HTTP ${decisionResponse.status}).`);
+  }
+  const result = await decisionResponse.json();
+  const publicKeyDocument = JSON.parse(readFileSync(new URL("../apps/payer/public/payer-public-key.json", import.meta.url), "utf8"));
+  const publicKey = {
+    kty: publicKeyDocument.kty,
+    crv: publicKeyDocument.crv,
+    x: publicKeyDocument.x,
+    alg: "EdDSA",
+    ext: true,
+    key_ops: ["verify"],
+  };
+  const verification = await verifyReceipt(result.receipt, publicKey, {
+    expectedIssuer: publicKeyDocument.issuer,
+    nonceStore: new InMemoryNonceStore(),
+  });
+  if (!verification.valid) {
+    throw new Error(`Payer API receipt did not verify locally: ${verification.reason ?? "invalid receipt"}`);
+  }
+  console.log("Payer local API smoke: requirements and decision routes passed; signed receipt verified with payer-public-key.json.");
+}
+
 function runCheck(site) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [checkerPath, site.url, "--local-site"], {
@@ -91,7 +140,7 @@ function runCheck(site) {
   });
 }
 
-const server = spawn(process.execPath, [serverPath], { stdio: ["ignore", "pipe", "pipe"] });
+const server = spawn(process.execPath, ["--experimental-strip-types", serverPath], { stdio: ["ignore", "pipe", "pipe"] });
 const serverExit = waitForExit(server);
 server.stdout.pipe(process.stdout);
 server.stderr.pipe(process.stderr);
@@ -107,6 +156,7 @@ try {
       console.error(`${site.name} did not pass: ${result.lastResult} (exit ${result.code})`);
     }
   }
+  await checkPayerApi();
 } catch (error) {
   failures += 1;
   console.error(error instanceof Error ? error.message : String(error));

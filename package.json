@@ -15,7 +15,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspace @priormesh/consent-receipt && npm run build --workspace @priormesh/clinic && npm run build --workspace @priormesh/payer && npm run build --workspace @priormesh/appeals",
-    "serve:local": "node scripts/serve_sites.mjs",
+    "serve:local": "npm run build && node --experimental-strip-types scripts/serve_sites.mjs",
     "conformance:local": "npm run build && node scripts/check_local.mjs"
   },
   "devDependencies": {

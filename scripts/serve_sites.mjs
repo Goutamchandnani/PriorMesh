@@ -11,6 +11,14 @@ const sites = [
 ];
 
 const workerPolicy = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'";
+const payerApiHandlers = await Promise.all([
+  import(new URL("../apps/payer/api/decide.ts", import.meta.url)),
+  import(new URL("../apps/payer/api/requirements.ts", import.meta.url)),
+]);
+const payerHandlers = new Map([
+  ["/api/decide", payerApiHandlers[0].default],
+  ["/api/requirements", payerApiHandlers[1].default],
+]);
 const contentTypes = new Map([
   [".css", "text/css; charset=utf-8"],
   [".html", "text/html; charset=utf-8"],
@@ -24,6 +32,7 @@ function publicAgentFile(pathname) {
   return pathname === "/agent-manifest.json"
     || pathname.endsWith(".network.json")
     || pathname === "/links.json"
+    || pathname === "/payer-public-key.json"
     || pathname === "/agent-mcp.json"
     || pathname.startsWith("/.well-known/")
     || pathname === "/bridge/agent-manifest.json";
@@ -48,20 +57,108 @@ function responseHeaders(pathname, filePath) {
   return headers;
 }
 
-function createSiteServer(site) {
-  return createServer(async (request, response) => {
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      response.writeHead(405, { Allow: "GET, HEAD" });
-      response.end();
+async function readJsonBody(request, response) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 16 * 1024) {
+      response.writeHead(413, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ error: "Request body is too large." }));
+      return { ok: false };
+    }
+    chunks.push(chunk);
+  }
+
+  try {
+    return { ok: true, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) };
+  } catch {
+    response.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+    response.end(JSON.stringify({ error: "Request body must be valid JSON." }));
+    return { ok: false };
+  }
+}
+
+function parsedQuery(url) {
+  const query = {};
+  for (const [key, value] of url.searchParams) {
+    query[key] = Object.hasOwn(query, key) ? [query[key], value].flat() : value;
+  }
+  return query;
+}
+
+async function handlePayerApi(pathname, request, response, url) {
+  const handler = payerHandlers.get(pathname);
+  if (!handler) {
+    response.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+    response.end(JSON.stringify({ error: "Not found." }));
+    return;
+  }
+
+  let body;
+  if (request.method === "POST") {
+    const parsedBody = await readJsonBody(request, response);
+    if (!parsedBody.ok) {
       return;
     }
+    body = parsedBody.body;
+  }
 
+  let statusCode = 200;
+  const headers = {};
+  const apiResponse = {
+    setHeader(name, value) {
+      headers[name] = value;
+    },
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(payload) {
+      const responseHeaders = {
+        ...headers,
+        "Content-Type": headers["Content-Type"] ?? "application/json; charset=utf-8",
+      };
+      response.writeHead(statusCode, responseHeaders);
+      response.end(statusCode === 204 ? undefined : JSON.stringify(payload));
+    },
+  };
+
+  try {
+    await handler({
+      method: request.method,
+      headers: request.headers,
+      body,
+      query: parsedQuery(url),
+    }, apiResponse);
+  } catch {
+    if (!response.headersSent) {
+      response.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ error: "Payer API request failed." }));
+    }
+  }
+}
+
+function createSiteServer(site) {
+  return createServer(async (request, response) => {
     let pathname;
+    let url;
     try {
-      pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
+      url = new URL(request.url ?? "/", "http://localhost");
+      pathname = decodeURIComponent(url.pathname);
     } catch {
       response.writeHead(400);
       response.end("Bad request");
+      return;
+    }
+
+    if (site.name === "payer" && pathname.startsWith("/api/")) {
+      await handlePayerApi(pathname, request, response, url);
+      return;
+    }
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      response.writeHead(405, { Allow: "GET, HEAD" });
+      response.end();
       return;
     }
 

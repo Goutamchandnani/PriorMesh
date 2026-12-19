@@ -36,3 +36,21 @@
 - Problems and fixes: Initial TypeScript checking caught a typed-array `BufferSource` mismatch, fixed by using an owned `ArrayBuffer` signature buffer. Root lint identified a sparse-array test literal, control-character regex, caught-error handling, and unused destructuring; all were corrected. Self-review also caught that a whitespace-only withheld string could match ordinary prompt spacing; strings are now trimmed before leak checks, with a regression assertion. The initial local lint probe used `--no-ignore` and traversed generated/vendor assets; the actual root lint gate, which honors repository ignores, passed.
 - Self-review findings: Phase changes are limited to `packages/consent-receipt/` and this log; `vendor/agentic-web/`, the three sites, and deployment configuration were not modified. No external crypto library or fallback algorithm was added. Receipt errors do not include private key material; `InMemoryNonceStore` is scoped to the current JavaScript context, and documentation calls for a durable store where cross-reload replay protection is required. Artifact pins must be established out of band, and the peer-text guard is documented as defense in depth rather than a complete policy engine.
 - Built and reviewed by: Junie (`gpt-6-luna`).
+
+## Phase 2 — Payer / Healthcare Trust Portal
+
+- Date: 2026-12-19.
+- Asked: Build the Phase 2 payer site only, with server-side synthetic policy evaluation, signed expiring receipts, public verification key, payer actions and UI, local API routing, tests, and no deployment or changes to Clinic, Appeals, or `vendor/agentic-web/`.
+- Work: Added private API-only synthetic approval/denial/more-information policies, strict coded-field validation, exact-origin API CORS, 14-day Ed25519 decision receipts, and a requirements endpoint. Published the matching demo public JWK, replaced payer placeholder agent files/actions, added an interactive confirmation-gated test panel and browser receipt inspector, wired the handlers into the local server, and documented payer environment setup.
+- Owner changes during this phase: None observed.
+- Gate outputs:
+  - `npm run lint`: PASS; ESLint reported no errors.
+  - `npm run typecheck`: PASS in appeals, clinic, payer, and consent-receipt workspaces.
+  - `npm test`: PASS; 55 tests across the four workspaces, including 18 payer tests.
+  - `npm run build`: PASS; consent-receipt declarations and all three Vite sites built.
+  - `npm run conformance:local`: PASS; clinic, payer, and appeals each reported `Result: PASS. The files and the page meet the Stage 1 criteria.` Payer P4 passed; the added local smoke flow confirmed both API routes and verified a returned receipt using `payer-public-key.json`.
+  - Tracked non-example environment files: `git ls-files` scan printed `0`.
+  - The local checker warned that loopback sites use HTTP; production must use HTTPS. It skipped real Otari model acceptance because `CONFORMANCE_OTARI_API_KEY` was unset; scripted model/page checks passed.
+- Problems and fixes: The first payer conformance attempt found that the reference runtime rejects JSON Schema `pattern` in action declarations; removed the unsupported keyword while retaining strict regex validation in the server API. The checker also flagged the decision action before consent; marked it `irreversible` and added a direct-panel confirmation. The final conformance run passed.
+- Self-review findings: The policy catalog and development signing JWK stay under `apps/payer/api/`; the build-output test confirms policy identifiers, tariff-cap definitions, the private JWK field/value, and signing environment names are absent from `apps/payer/public/` and `apps/payer/dist/`. The isolated fallback key is intentionally publicly disclosed for local/test use only; production requires `PAYER_SIGNING_KEY_JWK`, `PAYER_SIGNING_KEY_ID`, and `PAYER_ISSUER_ORIGIN`, and the published public JWK must match. Business API CORS uses exact origins, not `*`. No Clinic/Appeals implementation, Vercel deployment, vendor file, or copied runtime file was changed.
+- Built and reviewed by: Junie (`gpt-6-luna`).
