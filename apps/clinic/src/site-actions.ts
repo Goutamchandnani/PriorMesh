@@ -13,12 +13,24 @@ const emptyObjectSchema = {
 } as const;
 
 export function registerClinicActions(actions: { register: (definition: Record<string, unknown>) => unknown }): void {
+  let payerContactDeclined = false;
+
   actions.register({
     name: "check_requirements",
-    description: "Check the selected synthetic case's public prior-authorisation requirements. Sends only its coded procedure_code; call before preparing a request.",
+    description: "Ask the visitor before contacting the Payer to check the selected synthetic case's public requirements. Sends only its coded procedure_code; call before preparing a request.",
     effect: "read",
     inputSchema: emptyObjectSchema,
-    execute: async () => checkRequirements(getSyntheticCase().procedure_code),
+    execute: async () => {
+      if (payerContactDeclined) {
+        return { ok: false, cancelled: true, message: "Payer flow stopped after permission was declined; use the Clinic page controls or reload to start again." };
+      }
+      if (typeof globalThis.confirm !== "function" ||
+          !globalThis.confirm("Contact the Payer to check requirements? Only the coded procedure_code will be sent.")) {
+        payerContactDeclined = true;
+        return { ok: false, cancelled: true, message: "Payer not contacted because permission was not granted. The payer flow is stopped." };
+      }
+      return checkRequirements(getSyntheticCase().procedure_code);
+    },
   });
 
   actions.register({
@@ -28,6 +40,9 @@ export function registerClinicActions(actions: { register: (definition: Record<s
     inputSchema: emptyObjectSchema,
     slyData: { writes: ["request_id", "procedure_code", "diagnosis_code", "plan_tier", "clinical_justification_code"] },
     execute: () => {
+      if (payerContactDeclined) {
+        return { ok: false, cancelled: true, message: "Payer flow stopped after requirements-contact permission was declined." };
+      }
       const prepared = prepareSyntheticCase();
       return { ok: true, prepared_fields: prepared.sharedFieldNames, sly_data: prepared.shared };
     },
@@ -40,6 +55,9 @@ export function registerClinicActions(actions: { register: (definition: Record<s
     inputSchema: emptyObjectSchema,
     slyData: { reads: ["request_id", "procedure_code", "diagnosis_code", "plan_tier", "clinical_justification_code"] },
     execute: async (_input: unknown, context?: { slyData?: Record<string, unknown> }) => {
+      if (payerContactDeclined) {
+        return { ok: false, cancelled: true, message: "Payer flow stopped after requirements-contact permission was declined." };
+      }
       const selected = getSyntheticCase();
       const prepared = prepareSyntheticCase(selected.id as DemoPresetId);
       const contextFields = context?.slyData ?? {};

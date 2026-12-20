@@ -36,23 +36,46 @@ This TypeScript workspace package uses the Web Crypto API for canonical JSON, SH
 
 ```ts
 import {
+  assertNoWithheldValuesInText,
   InMemoryNonceStore,
   filterAllowedFields,
+  verifyArtifactPin,
   verifyPeerArtifactBundle,
   verifyReceipt,
+  type SignedReceipt,
 } from "@priormesh/consent-receipt";
 
-const pins = await verifyPeerArtifactBundle(manifestText, networkText, {
-  manifest: "sha256:<64 lowercase hex characters>",
-  network: "sha256:<64 lowercase hex characters>",
-});
-if (!pins.valid) throw new Error("Peer artifacts changed; block the call.");
+declare const manifestText: string;
+declare const networkText: string;
+declare const payerPublicKeyText: string;
+declare const receipt: SignedReceipt;
 
-const { shared } = filterAllowedFields(syntheticRequest, [
+const peerPins = await verifyPeerArtifactBundle(manifestText, networkText, {
+  manifest: "sha256:dcb1d3bcf9a796f76f083e19a4d3d5674889264c2b4a83a8b3b7ea7927a88a15",
+  network: "sha256:9cee5ec6f02f3f7190d65f239b6edb44f827b6ec42520b02b4a71e755ed2062c",
+});
+const keyPin = await verifyArtifactPin(payerPublicKeyText,
+  "sha256:4fbc3286446f6818893cbeaf535c3b2d20144320f2e15694d4a0005a5878ceed");
+if (!peerPins.valid || !keyPin.valid) throw new Error("Peer artifacts changed; block the call.");
+
+const { shared, withheld } = filterAllowedFields({
+  request_id: "synthetic-request-1",
+  procedure_code: "MRI-LUMBAR",
+  diagnosis_code: "M54.5",
+  plan_tier: "GOLD",
+  patient_name: "Synthetic demo only",
+}, [
   "request_id", "procedure_code", "diagnosis_code", "plan_tier",
 ]);
+assertNoWithheldValuesInText("Prior-authorisation request for MRI-LUMBAR", withheld);
+// Send only `shared`; keep `withheld` in this origin.
+const keyDocument = JSON.parse(payerPublicKeyText) as { issuer: string; kty: string; crv: string; x: string };
+const payerPublicJwk: JsonWebKey = {
+  kty: keyDocument.kty, crv: keyDocument.crv, x: keyDocument.x,
+  alg: "EdDSA", ext: true, key_ops: ["verify"],
+};
 const result = await verifyReceipt(receipt, payerPublicJwk, {
-  expectedIssuer: "https://priormesh-payer.vercel.app",
+  expectedIssuer: keyDocument.issuer,
   nonceStore: new InMemoryNonceStore(),
 });
 if (!result.valid) throw new Error("Receipt verification failed.");
@@ -97,6 +120,6 @@ npm run conformance:local
 
 ### Data, terminology, and attribution
 
-Every patient record and decision in this project is synthetic. The UI uses **FHIR-aligned fields**; it makes no FHIR certification or compliance claim. PriorMesh is an independent demonstration and does not imply endorsement by any challenge sponsor, standards body, or upstream project.
+Every patient record and decision in this project is synthetic. The UI uses **FHIR-aligned fields**. PriorMesh is an independent demonstration and does not imply endorsement by any challenge sponsor, standards body, or upstream project.
 
 The project is licensed under [Apache License 2.0](LICENSE). The browser runtime and Stage 1 conformance checker are from [`cognizant-ai-labs/agentic-web`](https://github.com/cognizant-ai-labs/agentic-web), pinned in [`vendor/agentic-web/UPSTREAM.md`](vendor/agentic-web/UPSTREAM.md); upstream notices are retained under Apache 2.0. See the package's [trust and demo-key notes](packages/consent-receipt/README.md#trust-and-demo-keys).

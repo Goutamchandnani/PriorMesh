@@ -246,7 +246,7 @@ export default function App() {
 
       <div className="notice-row">
         <p className="synthetic-banner"><strong>Synthetic demo data</strong> · No real patient records or payer integrations.</p>
-        <p className="field-note">FHIR-aligned fields · not a standards certification</p>
+        <p className="field-note">FHIR-aligned fields</p>
       </div>
 
       <section className="demo-panel" aria-labelledby="demo-title">
