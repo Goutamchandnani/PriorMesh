@@ -20,7 +20,7 @@ import { registerAppealsActions } from "./site-actions.js";
 
 const payerOrigin = "http://[::1]:5174";
 const appealsOrigin = "http://[::1]:5175";
-const publicKeyDocument = JSON.parse(readFileSync(new URL("../../payer/public/payer-public-key.json", import.meta.url), "utf8")) as PayerPublicKeyDocument;
+const publicKeyDocument = JSON.parse(readFileSync(new URL("../../../scripts/local-payer-public-key.json", import.meta.url), "utf8")) as PayerPublicKeyDocument;
 
 async function callDecision(input: Record<string, unknown>, origin = appealsOrigin): Promise<{ status: number; body: Record<string, unknown>; headers: Record<string, string> }> {
   let status = 200;

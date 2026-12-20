@@ -9,6 +9,7 @@ const sites = [
   { name: "payer", port: 5174, root: fileURLToPath(new URL("../apps/payer/dist/", import.meta.url)) },
   { name: "appeals", port: 5175, root: fileURLToPath(new URL("../apps/appeals/dist/", import.meta.url)) },
 ];
+const localPayerPublicKey = fileURLToPath(new URL("./local-payer-public-key.json", import.meta.url));
 
 const workerPolicy = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'";
 const payerApiHandlers = await Promise.all([
@@ -163,8 +164,9 @@ function createSiteServer(site) {
     }
 
     const root = path.resolve(site.root);
-    const filePath = path.resolve(root, `.${pathname}`);
-    if (filePath !== root && !filePath.startsWith(`${root}${path.sep}`)) {
+    const isLocalPayerKey = site.name === "payer" && pathname === "/payer-public-key.json";
+    const filePath = isLocalPayerKey ? localPayerPublicKey : path.resolve(root, `.${pathname}`);
+    if (!isLocalPayerKey && filePath !== root && !filePath.startsWith(`${root}${path.sep}`)) {
       response.writeHead(403);
       response.end("Forbidden");
       return;

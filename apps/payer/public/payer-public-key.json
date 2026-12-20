@@ -1,8 +1,8 @@
 {
-  "kid": "priormesh-payer-demo-v1",
-  "issuer": "https://payer.priormesh.example",
+  "kid": "priormesh-payer-prod-2026-12",
+  "issuer": "https://priormesh-payer.vercel.app",
   "kty": "OKP",
   "crv": "Ed25519",
-  "x": "PSVkqV_6iTKbc9sHIP79RPISEGlNEgmZ6akUEMbAVhA",
+  "x": "9FLRTZ984X7xao6ZW0S1rvP1h6Ih6SMyIBTxv8SDSb4",
   "note": "Synthetic hackathon demo key; not a production trust anchor."
 }

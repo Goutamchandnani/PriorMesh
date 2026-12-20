@@ -93,7 +93,7 @@ async function checkPayerApi() {
     throw new Error(`Payer decision route failed its local CORS check (HTTP ${decisionResponse.status}).`);
   }
   const result = await decisionResponse.json();
-  const publicKeyDocument = JSON.parse(readFileSync(new URL("../apps/payer/public/payer-public-key.json", import.meta.url), "utf8"));
+  const publicKeyDocument = JSON.parse(readFileSync(new URL("./local-payer-public-key.json", import.meta.url), "utf8"));
   const publicKey = {
     kty: publicKeyDocument.kty,
     crv: publicKeyDocument.crv,
@@ -109,7 +109,7 @@ async function checkPayerApi() {
   if (!verification.valid) {
     throw new Error(`Payer API receipt did not verify locally: ${verification.reason ?? "invalid receipt"}`);
   }
-  console.log("Payer local API smoke: requirements and decision routes passed; signed receipt verified with payer-public-key.json.");
+  console.log("Payer local API smoke: requirements and decision routes passed; signed receipt verified with the local demo public key.");
 }
 
 async function checkAppealsDeniedFlow() {

@@ -1,4 +1,7 @@
 {
+  "installCommand": "cd ../.. && npm ci",
+  "buildCommand": "cd ../.. && npm run build --workspace @priormesh/clinic",
+  "outputDirectory": "dist",
   "headers": [
     { "source": "/agent-manifest.json", "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }] },
     { "source": "/(.*).network.json", "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }] },

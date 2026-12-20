@@ -96,3 +96,29 @@
 - Self-review findings: Evidence packs have exactly `request_id`, `shared_fields`, and `receipt`; shared fields are restricted to the named coded-field list and must match both request IDs and the signed receipt field list. The verifier fails closed on tampering, expiry, replay, non-denial decisions, issuer/key mismatch, non-allowlisted fields, and instruction-like text; reviewer decisions cannot run from agent output and require explicit page confirmation. The local reviewer outcome is an in-page demo record, not a durable backend record. `vendor/agentic-web/`, all copied runtimes, and `apps/payer/` remain unchanged; no deployment or repository settings were changed.
 - Manual follow-up: Real Otari model acceptance and a real BYOK browser session were not tested because no `CONFORMANCE_OTARI_API_KEY` was available; the checker used its scripted model. No live sites were deployed.
 - Built and reviewed by: Junie (`gpt-6-luna`).
+
+## Phase 5 — Production wiring and live HTTPS audit
+
+- Date: 2026-12-20.
+- Asked: Create/link the three Vercel projects, generate and securely store a fresh production Ed25519 signing key, configure production origins and artifact pins, deploy the sites, and complete the live HTTPS audit. The owner explicitly approved Vercel project creation, environment changes, deployment, pushes, and Phase 5 tagging.
+- Work: Authenticated as `gautamchandnani`; created projects `priormesh-payer`, `priormesh-clinic`, and `priormesh-appeals` under the default scope and connected them to `Goutamchandnani/PriorMesh`. Vercel project inspection confirmed Root Directories `apps/payer`, `apps/clinic`, and `apps/appeals`, Node `22.x`, and the repository's `main` production branch.
+- Production origins configured (first live deployment pending): Clinic `https://priormesh-clinic.vercel.app`, Payer `https://priormesh-payer.vercel.app`, Appeals `https://priormesh-appeals.vercel.app`.
+- Key handling: Generated a new Ed25519 key pair in Node Web Crypto; piped the private JWK directly to Vercel as sensitive `PAYER_SIGNING_KEY_JWK` for Production and Preview without writing or printing it. Vercel's environment listing reports the value as `Hidden`. Published only the matching public JWK with `kid` `priormesh-payer-prod-2026-12` and the Payer issuer origin in `apps/payer/public/payer-public-key.json`. The existing Phase 2 local demo signing fallback remains a separate, previously disclosed test key.
+- Vercel Production and Preview variables: Payer `PAYER_SIGNING_KEY_JWK`, `PAYER_SIGNING_KEY_ID`, `PAYER_ISSUER_ORIGIN`, and `PAYER_ALLOWED_ORIGINS`; Clinic `VITE_PAYER_ORIGIN`, `VITE_APPEALS_ORIGIN`, and the three payer artifact pins; Appeals `VITE_PAYER_ORIGIN`. The API origin allowlist is exact and includes the three production origins.
+- Production pin values for the Payer manifest, network, and public key: `sha256:dcb1d3bcf9a796f76f083e19a4d3d5674889264c2b4a83a8b3b7ea7927a88a15`, `sha256:9cee5ec6f02f3f7190d65f239b6edb44f827b6ec42520b02b4a71e755ed2062c`, and `sha256:4fbc3286446f6818893cbeaf535c3b2d20144320f2e15694d4a0005a5878ceed` respectively. The Clinic Vercel build rejects missing, malformed, or stale pins and rewrites its built manifest/network with the HTTPS Payer origin. `links.json` remains the spec's self-network map because peer references use full URLs; Appeals has no agent-to-agent peer calls and retains an empty closed `allowed_peers` list.
+- Build configuration: Each app's `vercel.json` now installs with `npm ci` from the monorepo root, builds its npm workspace (which builds `@priormesh/consent-receipt` first), writes `dist`, and retains public-file CORS and `sandbox-worker.js` CSP headers. Local tests and conformance use a separate public demo-key fixture served only by the local harness.
+- Pre-deployment verification:
+  - `npx vercel whoami`: PASS; `gautamchandnani`.
+  - `npm run lint`: PASS.
+  - `npm run typecheck`: PASS in all four workspaces.
+  - `npm test`: PASS; 74 tests across 8 files (9 Appeals, 17 Clinic, 18 Payer, 30 consent-receipt).
+  - `npm run build`: PASS; package declarations and all three Vite sites built.
+  - `npm run conformance:local`: PASS; Clinic, Payer, and Appeals each returned `Result: PASS. The files and the page meet the Stage 1 criteria. The check skipped the real model request (no key was set), so it didn't confirm that a real model accepts the page's requests.` The loopback HTTP warning was expected.
+  - Local payer API and Clinic→Payer→Appeals denied-flow smoke checks: PASS; signed local receipts verified and no kept-private patient fields appeared in the handoff.
+  - Production-configured Clinic build: PASS; verified the HTTPS Payer URL, closed `allowed_peers`, and all three Payer artifact pins in the built files.
+  - Tracked non-example `.env` count: `0`.
+- Problems and fixes: One Vercel environment-list call collided with a concurrent npm cache update and was rerun sequentially; one temporary cache-path typo was corrected. No environment values or private keys were exposed by either issue.
+- Self-review: No copied runtime, `vendor/agentic-web/`, payer policy, or public agent-network schema was changed. CORS/CSP headers remain present; the production public key contains no private `d` field, and the newly generated production private JWK exists only as a Vercel Secret. Local verification stays on the separately documented demo key.
+- Live audit status: Pending the deployment commit and production deploy. No live conformance, production CORS, or live signed-receipt result is claimed yet; these results will be appended before Phase 5 is tagged.
+- Manual follow-up: No real Otari/BYOK key was supplied, so real model acceptance and an interactive BYOK browser session have not been verified.
+- Built and reviewed by: Junie (`gpt-6-luna`).

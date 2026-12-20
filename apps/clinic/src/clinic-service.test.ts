@@ -34,7 +34,7 @@ interface FetchCall {
 }
 
 const clinicOrigin = "http://[::1]:5173";
-const payerPublicText = readFileSync(new URL("../../payer/public/payer-public-key.json", import.meta.url), "utf8");
+const payerPublicText = readFileSync(new URL("../../../scripts/local-payer-public-key.json", import.meta.url), "utf8");
 const payerPublicDocument = JSON.parse(payerPublicText) as PublicKeyDocument;
 
 function readPayerPublic(path: string): string {

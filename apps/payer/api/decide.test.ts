@@ -25,7 +25,7 @@ interface RequirementsBody {
   rule_id?: unknown;
 }
 
-const publicKeyDocument = JSON.parse(readFileSync(new URL("../public/payer-public-key.json", import.meta.url), "utf8"));
+const publicKeyDocument = JSON.parse(readFileSync(new URL("../../../scripts/local-payer-public-key.json", import.meta.url), "utf8"));
 const publicKeyJwk: JsonWebKey = {
   kty: publicKeyDocument.kty,
   crv: publicKeyDocument.crv,

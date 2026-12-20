@@ -45,8 +45,8 @@ describe("payer public agent files", () => {
     const key = JSON.parse(readPublic("payer-public-key.json"));
 
     expect(key).toMatchObject({
-      kid: expect.any(String),
-      issuer: expect.any(String),
+      kid: "priormesh-payer-prod-2026-12",
+      issuer: "https://priormesh-payer.vercel.app",
       kty: "OKP",
       crv: "Ed25519",
       x: expect.any(String),
