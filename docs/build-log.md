@@ -74,3 +74,25 @@
 - Self-review findings: Outbound requests and action `sly_data` contain only the five named coded fields; synthetic name, ID, date of birth and notes are checked against request text, context and network payloads. The upstream action registry removes `sly_data` from model-visible results; a regression test verifies the separation. Pinned artifact mismatch, unsafe peer text, tampering, expiry, replay and missing page confirmation fail closed. Clinic runtime/vendor copies, Payer, Appeals and Vercel settings were not changed. The unchanged upstream BYOK panel stores its browser profile in origin-scoped `localStorage`; no key is sent to Clinic's payer API, but strict volatile-memory-only behavior was not implemented because the copied runtime must remain unchanged.
 - Manual follow-up: No real BYOK key was available, so real-browser key verification and screenshots under `docs/screenshots/` were not captured; the owner can perform that check with their own key before Phase 4.
 - Built and reviewed by: Junie (`gpt-6-luna`).
+
+## Phase 4 — Appeals / Utilisation Review Portal
+
+- Date: 2026-12-19.
+- Asked: Build the Phase 4 Appeals portal and end-to-end denied flow only. Independently verify signed, expiring payer denial packs, require explicit human confirmation for review outcomes, add a minimised Clinic handoff, and do not deploy or edit upstream/runtime files.
+- Work: Replaced the Appeals placeholder with a two-agent network and grounded verify/review actions; implemented strict evidence-pack parsing, payer public-key fetch, Ed25519 signature/issuer/expiry/replay/shared-field/denial checks, prompt-injection inspection, and confirmation-gated review outcome recording. Added URL/JSON/file intake, three Payer-backed demos, verification diagnostics, a minimised case panel, reviewer confirmation UI, and a production HTTPS-origin guard. Clinic now creates and links/copies a handoff only after a verified denial; the local harness runs the built Clinic→Payer→Appeals flow and checks kept-private fields.
+- Owner changes during this phase: None observed.
+- Gate outputs:
+  - `npm run lint`: PASS; ESLint reported no issues.
+  - `npm run typecheck`: PASS in appeals, clinic, payer, and consent-receipt workspaces.
+  - `npm test`: PASS; 74 tests across 8 files (9 Appeals, 17 Clinic, 18 Payer, 30 consent-receipt).
+  - `npm run build`: PASS; consent-receipt and all three Vite sites built, including the dedicated Appeals action module.
+  - `npm run conformance:local`: PASS; Clinic, Payer, and Appeals each returned `Result: PASS. The files and the page meet the Stage 1 criteria. The check skipped the real model request (no key was set), so it didn't confirm that a real model accepts the page's requests.` P1/P3/P4/P5 passed on all sites.
+  - Local `site.https` checks: WARN as expected for loopback HTTP; all published origins must use HTTPS.
+  - Local payer API smoke: PASS; requirements and decision routes returned correctly and the signed receipt verified with `payer-public-key.json`.
+  - Local cross-origin denied-flow smoke: PASS; Clinic denial → payer-signed receipt → Appeals independent verification → confirmed `denial_upheld`; no kept-private fields appeared in the evidence pack.
+  - Tracked non-example environment-file check: PASS; count `0`.
+  - Production-origin guards: PASS; HTTPS payer/appeals origins were accepted, while missing origins and HTTP origins for Vercel builds were rejected.
+- Problems and fixes: The first Appeals browser boot failed because the upstream runtime requires explicit `properties` on every nested action-schema object; the evidence-pack and receipt schema now declares each permitted field. The first page check exposed that boot failure; after fixing the schema, the assistant mounted and Stage 1 page/action checks passed. Clinic and Appeals build guards now require explicit HTTPS peer origins on Vercel, with loopback HTTP retained only for local development.
+- Self-review findings: Evidence packs have exactly `request_id`, `shared_fields`, and `receipt`; shared fields are restricted to the named coded-field list and must match both request IDs and the signed receipt field list. The verifier fails closed on tampering, expiry, replay, non-denial decisions, issuer/key mismatch, non-allowlisted fields, and instruction-like text; reviewer decisions cannot run from agent output and require explicit page confirmation. The local reviewer outcome is an in-page demo record, not a durable backend record. `vendor/agentic-web/`, all copied runtimes, and `apps/payer/` remain unchanged; no deployment or repository settings were changed.
+- Manual follow-up: Real Otari model acceptance and a real BYOK browser session were not tested because no `CONFORMANCE_OTARI_API_KEY` was available; the checker used its scripted model. No live sites were deployed.
+- Built and reviewed by: Junie (`gpt-6-luna`).

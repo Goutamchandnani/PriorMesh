@@ -126,6 +126,10 @@ dl { margin: 0; }
 .receipt-details dd.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .7rem; }
 .receipt-rationale { margin: 17px 0 0; padding: 13px 15px; border-left: 3px solid #a9cec0; color: #4a6964; background: rgb(255 255 255 / 65%); font-size: .85rem; line-height: 1.5; }
 .trust-note { margin: 16px 0 0; color: #678078; font-size: .75rem; }
+.appeals-handoff { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; padding: 16px; border: 1px solid #b8dacc; border-radius: 12px; background: #eaf6ef; }
+.appeals-handoff > div { display: grid; flex: 1 1 100%; gap: 5px; }
+.appeals-handoff strong { color: #17614e; font-size: .87rem; }
+.appeals-handoff span { color: #52736a; font-size: .77rem; line-height: 1.45; }
 
 .guard-demo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 18px; border-color: #e9dfc9; background: #fcf9f2; box-shadow: none; }
 .guard-demo h2 { margin-bottom: 8px; }

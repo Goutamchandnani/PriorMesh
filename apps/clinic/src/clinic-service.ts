@@ -108,6 +108,12 @@ export interface DecisionResponse {
   verification: ReceiptVerificationResult;
 }
 
+export interface DenialEvidencePack {
+  request_id: string;
+  shared_fields: Record<string, unknown>;
+  receipt: SignedReceipt;
+}
+
 export interface ClinicPeerPins extends PeerArtifactPins {
   publicKey: string;
 }
@@ -146,6 +152,8 @@ function normalizedOrigin(value: string): string {
 
 export const PAYER_ORIGIN = normalizedOrigin(configuredPayerOrigin);
 export const PAYER_NETWORK_URL = `${PAYER_ORIGIN}/priormesh_payer`;
+const configuredAppealsOrigin = import.meta.env.VITE_APPEALS_ORIGIN?.trim() || "http://[::1]:5175";
+export const APPEALS_ORIGIN = normalizedOrigin(configuredAppealsOrigin);
 
 function dependencies(options: ClinicDependencies = {}) {
   return {
@@ -464,6 +472,42 @@ export async function submitPriorAuthorization(
     ...(typeof responseObject.rationale === "string" ? { rationale: responseObject.rationale } : {}),
     verification,
   };
+}
+
+export function createDenialEvidencePack(
+  decision: DecisionResponse,
+  disclosedFields: unknown,
+): DenialEvidencePack {
+  if (decision.verification.valid !== true || decision.receipt.decision !== "denied") {
+    throw new Error("Only an independently verified payer denial can be handed to Appeals.");
+  }
+  const filtered = filterAllowedFields(disclosedFields, OUTBOUND_FIELDS);
+  if (Object.keys(filtered.withheld).length > 0) {
+    throw new Error("Appeals handoff accepts only the coded fields already disclosed to the payer.");
+  }
+  const names = Object.keys(filtered.shared);
+  if (decision.receipt.request_id !== filtered.shared.request_id ||
+      !equalFieldNames(decision.receipt.shared_fields, names)) {
+    throw new Error("The payer receipt does not match the Clinic's disclosed coded fields.");
+  }
+  return {
+    request_id: decision.receipt.request_id,
+    shared_fields: filtered.shared,
+    receipt: decision.receipt,
+  };
+}
+
+export function createAppealsHandoffUrl(pack: DenialEvidencePack, appealsOrigin = APPEALS_ORIGIN): string {
+  const origin = normalizedOrigin(appealsOrigin);
+  const encoded = new TextEncoder().encode(JSON.stringify(pack));
+  let binary = "";
+  for (const byte of encoded) {
+    binary += String.fromCharCode(byte);
+  }
+  const base64url = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  const url = new URL("/", `${origin}/`);
+  url.searchParams.set("evidence", base64url);
+  return url.href;
 }
 
 export async function runTamperPolicyDemo(options: ClinicDependencies = {}) {

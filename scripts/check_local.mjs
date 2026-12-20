@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { InMemoryNonceStore, verifyReceipt } from "@priormesh/consent-receipt";
 
 const sites = [
@@ -112,6 +112,64 @@ async function checkPayerApi() {
   console.log("Payer local API smoke: requirements and decision routes passed; signed receipt verified with payer-public-key.json.");
 }
 
+async function checkAppealsDeniedFlow() {
+  const payerOrigin = "http://[::1]:5174";
+  const clinicOrigin = "http://[::1]:5173";
+  const appealsOrigin = "http://[::1]:5175";
+  const clinicBundle = await import(pathToFileURL(fileURLToPath(new URL("../apps/clinic/dist/clinic-actions.js", import.meta.url))).href);
+  const appealsBundle = await import(pathToFileURL(fileURLToPath(new URL("../apps/appeals/dist/appeals-actions.js", import.meta.url))).href);
+  const clinicFetch = (input, init = {}) => fetch(input, {
+    ...init,
+    headers: { ...Object.fromEntries(new Headers(init.headers).entries()), Origin: clinicOrigin },
+  });
+  const appealsFetch = (input, init = {}) => fetch(input, {
+    ...init,
+    headers: { ...Object.fromEntries(new Headers(init.headers).entries()), Origin: appealsOrigin },
+  });
+
+  clinicBundle.selectSyntheticCase("denied");
+  const requirements = await clinicBundle.checkRequirements("MRI-WHOLE-BODY", {
+    fetcher: clinicFetch,
+    payerOrigin,
+  });
+  if (!requirements.requires_prior_authorisation) {
+    throw new Error("Clinic denied preset did not require prior authorisation.");
+  }
+  const prepared = clinicBundle.prepareSyntheticCase("denied");
+  const decision = await clinicBundle.submitPriorAuthorization(prepared.shared, {
+    confirmed: true,
+    fetcher: clinicFetch,
+    payerOrigin,
+  });
+  if (decision.receipt.decision !== "denied" || !decision.verification.valid) {
+    throw new Error("Clinic did not receive and verify the payer's signed denial receipt.");
+  }
+  const pack = clinicBundle.createDenialEvidencePack(decision, prepared.shared);
+  const serializedPack = JSON.stringify(pack);
+  if (Object.keys(pack).sort().join(",") !== "receipt,request_id,shared_fields" ||
+      ["patient_name", "synthetic_patient_id", "date_of_birth", "clinical_notes", "Avery Rowan", "Morgan Vale"].some((value) => serializedPack.includes(value))) {
+    throw new Error("Clinic evidence handoff contained fields that must remain private.");
+  }
+
+  const keyResponse = await appealsFetch(`${payerOrigin}/payer-public-key.json`);
+  if (!keyResponse.ok || keyResponse.headers.get("access-control-allow-origin") !== "*") {
+    throw new Error("Payer public-key file did not allow cross-origin Appeals verification.");
+  }
+  const verified = await appealsBundle.verifyEvidencePack(pack, {
+    fetcher: appealsFetch,
+    payerOrigin,
+    nonceStore: new InMemoryNonceStore(),
+  });
+  if (!verified.valid || !verified.pack) {
+    throw new Error(`Appeals rejected the live Clinic denial pack: ${verified.reason ?? "verification failed"}`);
+  }
+  const outcome = appealsBundle.recordAppealDecision(verified.pack, "uphold_denial", { confirmed: true });
+  if (outcome.outcome !== "denial_upheld" || outcome.request_id !== pack.request_id || outcome.rule_id !== pack.receipt.rule_id) {
+    throw new Error("Appeals did not record the confirmed human review outcome.");
+  }
+  console.log("Appeals local cross-origin denied-flow smoke: Clinic denial → payer-signed receipt → Appeals independent verification → confirmed denial upheld; no kept-private fields leaked.");
+}
+
 function runCheck(site) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [checkerPath, site.url, "--local-site"], {
@@ -157,6 +215,7 @@ try {
     }
   }
   await checkPayerApi();
+  await checkAppealsDeniedFlow();
 } catch (error) {
   failures += 1;
   console.error(error instanceof Error ? error.message : String(error));

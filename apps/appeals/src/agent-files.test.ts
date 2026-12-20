@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const readPublic = (path: string) => readFileSync(new URL(`../public/${path}`, import.meta.url), "utf8");
 
 describe("appeals public agent files", () => {
-  it("publishes a valid manifest, two agents, a grounded action, and links", () => {
+  it("publishes a closed appeals network, two agents, grounded actions, and exact private-context rules", () => {
     const manifest = JSON.parse(readPublic("agent-manifest.json"));
     const networkEntry = manifest.networks[0];
     const network = JSON.parse(readPublic(networkEntry.hocon.replace("./", "")));
@@ -14,10 +14,21 @@ describe("appeals public agent files", () => {
     expect(networkEntry.name).toBe("priormesh_appeals");
     expect(networkEntry.front_man).toBe("appeals_review_assistant");
     expect(networkEntry.hocon).toBe("./priormesh_appeals.network.json");
+    expect(manifest.allowed_peers).toEqual([]);
+    expect(manifest.peer_policy.mode).toBe("closed");
     expect(network.tools.filter((tool: { function?: unknown }) => tool.function).length).toBeGreaterThanOrEqual(2);
     expect(network.tools.some((tool: { name: string }) => tool.name === networkEntry.front_man)).toBe(true);
-    expect(network.tools.some((tool: { toolbox?: string }) => tool.toolbox === "website_get_site_status")).toBe(true);
+    expect(network.tools.some((tool: { name: string }) => tool.name === "appeals_verification_specialist")).toBe(true);
+    expect(network.tools.some((tool: { toolbox?: string }) => tool.toolbox === "website_verify_evidence_pack")).toBe(true);
+    expect(network.tools.some((tool: { toolbox?: string }) => tool.toolbox === "website_record_appeal_decision")).toBe(true);
     expect(links.networks.priormesh_appeals).toEqual({});
+
+    const frontAgent = network.tools.find((tool: { name: string }) => tool.name === networkEntry.front_man);
+    expect(frontAgent.tools).toContain("appeals_verification_specialist");
+    expect(frontAgent.allow.to_upstream.sly_data).toEqual([
+      "request_id", "decision", "rule_id", "shared_fields", "appeal_outcome",
+    ]);
+    expect(manifest.actions.agentTools).toEqual(["verify_evidence_pack", "record_appeal_decision"]);
 
     const visit = (value: unknown) => {
       if (Array.isArray(value)) {

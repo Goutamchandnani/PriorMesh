@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   checkRequirements,
+  createAppealsHandoffUrl,
+  createDenialEvidencePack,
   getActiveSyntheticCaseId,
   getSyntheticCase,
   prepareSyntheticCase,
@@ -41,8 +43,12 @@ export default function App() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const [handoffCopied, setHandoffCopied] = useState(false);
   const currentCase = getSyntheticCase(caseId);
   const canSubmit = requirements?.requires_prior_authorisation === true;
+  const denialPack = decision?.receipt.decision === "denied" && decision.verification.valid && prepared
+    ? createDenialEvidencePack(decision, prepared.shared)
+    : null;
 
   useEffect(() => {
     const status = document.getElementById("assistant-status");
@@ -71,6 +77,7 @@ export default function App() {
     setTamperResult(null);
     setError("");
     setConfirmationOpen(false);
+    setHandoffCopied(false);
   }
 
   async function checkStep() {
@@ -131,6 +138,18 @@ export default function App() {
     }
   }
 
+  async function copyDenialPack() {
+    if (!denialPack) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(denialPack));
+      setHandoffCopied(true);
+    } catch {
+      setError("Clipboard access was unavailable. Use Open in Appeals Portal to pass the signed pack.");
+    }
+  }
+
   return (
     <main className="page-shell">
       <header className="hero">
@@ -161,7 +180,7 @@ export default function App() {
             <span className="preset-index">01</span><strong>Approved MRI</strong><span>Verify a signed approval and coverage cap.</span>
           </button>
           <button className={`preset-card ${caseId === "denied" ? "selected" : ""}`} onClick={() => choosePreset("denied")} type="button">
-            <span className="preset-index">02</span><strong>Denied screening</strong><span>Verify a denial receipt, ready for a later Appeals handoff.</span>
+            <span className="preset-index">02</span><strong>Denied screening</strong><span>Verify the denial and open its minimised pack in Appeals.</span>
           </button>
           <button className={`preset-card ${caseId === "tamper" ? "selected" : ""}`} onClick={() => choosePreset("tamper")} type="button">
             <span className="preset-index">03</span><strong>Tamper / policy guard</strong><span>Simulate a changed peer artifact and an injected reply.</span>
@@ -259,6 +278,20 @@ export default function App() {
           </dl>
           {decision.rationale && <p className="receipt-rationale">{decision.rationale}</p>}
           <p className="trust-note">The receipt is verified against the pinned payer public key. Demo keys are not production trust anchors.</p>
+          {denialPack && (
+            <div className="appeals-handoff" aria-label="Verified denial handoff">
+              <div>
+                <strong>Verified denial — ready for independent Appeals review</strong>
+                <span>Only request_id, the signed receipt and the disclosed coded fields are included.</span>
+              </div>
+              <a className="button primary" href={createAppealsHandoffUrl(denialPack)} rel="noopener noreferrer" target="_blank">
+                Open in Appeals Portal
+              </a>
+              <button className="button secondary" onClick={copyDenialPack} type="button">
+                {handoffCopied ? "Evidence pack copied" : "Copy signed evidence pack"}
+              </button>
+            </div>
+          )}
         </section>
       )}
 

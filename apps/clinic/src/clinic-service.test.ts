@@ -10,6 +10,8 @@ import decideHandler from "../../payer/api/decide.js";
 import requirementsHandler from "../../payer/api/requirements.js";
 import {
   DEMO_PRESETS,
+  createAppealsHandoffUrl,
+  createDenialEvidencePack,
   checkRequirements,
   getSyntheticCase,
   loadPinnedPayer,
@@ -398,5 +400,53 @@ describe("Clinic prior-authorisation flow", () => {
     expect(result.artifactMismatch).toBe(true);
     expect(result.injectionFlags).toContain("override-instructions");
     expect(calls.some(({ url }) => url.includes("/api/"))).toBe(false);
+  });
+
+  it("creates a Clinic-to-Appeals handoff only from a verified denial and excludes kept-private values", async () => {
+    selectSyntheticCase("denied");
+    await checkRequirements("MRI-WHOLE-BODY", {
+      fetcher: localPayerFetcher([]),
+      payerOrigin: PAYER_ORIGIN,
+      pins,
+    });
+    const prepared = prepareSyntheticCase("denied");
+    const decision = await submitPriorAuthorization(prepared.shared, {
+      confirmed: true,
+      fetcher: localPayerFetcher([]),
+      payerOrigin: PAYER_ORIGIN,
+      pins,
+    });
+    expect(decision.receipt.decision).toBe("denied");
+    expect(decision.verification.valid).toBe(true);
+
+    const pack = createDenialEvidencePack(decision, prepared.shared);
+    expect(Object.keys(pack).sort()).toEqual(["receipt", "request_id", "shared_fields"]);
+    expect(Object.keys(pack.shared_fields).sort()).toEqual(Object.keys(prepared.shared).sort());
+    expect(pack.request_id).toBe(pack.receipt.request_id);
+    const serialized = JSON.stringify(pack);
+    expect(privateStrings("denied").every((value) => !serialized.includes(value))).toBe(true);
+
+    const url = new URL(createAppealsHandoffUrl(pack, "http://[::1]:5175"));
+    expect(url.origin).toBe("http://[::1]:5175");
+    const encoded = url.searchParams.get("evidence");
+    expect(encoded).toBeTruthy();
+    const decoded = Buffer.from(encoded!, "base64url").toString("utf8");
+    expect(JSON.parse(decoded)).toEqual(pack);
+    expect(privateStrings("denied").every((value) => !url.href.includes(encodeURIComponent(value)))).toBe(true);
+
+    selectSyntheticCase("approved");
+    await checkRequirements("MRI-LUMBAR", {
+      fetcher: localPayerFetcher([]),
+      payerOrigin: PAYER_ORIGIN,
+      pins,
+    });
+    const approvedPrepared = prepareSyntheticCase("approved");
+    const approved = await submitPriorAuthorization(approvedPrepared.shared, {
+      confirmed: true,
+      fetcher: localPayerFetcher([]),
+      payerOrigin: PAYER_ORIGIN,
+      pins,
+    });
+    expect(() => createDenialEvidencePack(approved, approvedPrepared.shared)).toThrow(/verified payer denial/i);
   });
 });
