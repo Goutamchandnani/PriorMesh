@@ -129,6 +129,21 @@ describe("payer decision API", () => {
     expect(body.missing_fields).toEqual(["clinical_justification_code"]);
   });
 
+  it("accepts a coded clinical justification and includes it in the signed fields", async () => {
+    const result = await decide({
+      request_id: "case-ct-chest-approved-1",
+      procedure_code: "CT-CHEST",
+      diagnosis_code: "R07.9",
+      plan_tier: "GOLD",
+      clinical_justification_code: "CLINICAL-NECESSITY-01",
+    });
+    const body = result.body as DecisionBody;
+
+    expect(result.statusCode).toBe(200);
+    expect(body.receipt.decision).toBe("approved");
+    expect(body.receipt.shared_fields).toContain("clinical_justification_code");
+  });
+
   it("rejects missing required fields with 400", async () => {
     const result = await decide({ request_id: "case-missing-1", procedure_code: "MRI-LUMBAR" });
 

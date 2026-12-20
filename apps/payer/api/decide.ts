@@ -57,10 +57,14 @@ function validateInput(value: unknown): { input?: ValidatedInput; error?: string
       typeof plan_tier !== "string" || !["GOLD", "SILVER", "BRONZE"].includes(plan_tier)) {
     return { error: "One or more coded fields are invalid." };
   }
+  let validatedClinicalJustificationCode: string | undefined;
   if (clinical_justification_code !== undefined &&
       (typeof clinical_justification_code !== "string" || clinical_justification_code.length > 40 ||
        !codePattern.test(clinical_justification_code))) {
     return { error: "The clinical justification code is invalid." };
+  }
+  if (typeof clinical_justification_code === "string") {
+    validatedClinicalJustificationCode = clinical_justification_code;
   }
 
   return {
@@ -69,7 +73,9 @@ function validateInput(value: unknown): { input?: ValidatedInput; error?: string
       procedure_code,
       diagnosis_code,
       plan_tier,
-      ...(clinical_justification_code === undefined ? {} : { clinical_justification_code }),
+      ...(validatedClinicalJustificationCode === undefined ? {} : {
+        clinical_justification_code: validatedClinicalJustificationCode,
+      }),
     },
   };
 }

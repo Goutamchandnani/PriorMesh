@@ -1,6 +1,6 @@
 {
   "installCommand": "cd ../.. && npm ci",
-  "buildCommand": "cd ../.. && npm run build --workspace @priormesh/payer",
+  "buildCommand": "cd ../.. && npm run typecheck --workspace @priormesh/payer && npm run build --workspace @priormesh/payer",
   "outputDirectory": "dist",
   "headers": [
     { "source": "/agent-manifest.json", "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }] },
