@@ -23,6 +23,7 @@ const verifiedPacks = new WeakMap<object, string>();
 const decidedPacks = new WeakSet<object>();
 
 export const APPEALS_PAYER_ORIGIN = import.meta.env.VITE_PAYER_ORIGIN?.trim() || "http://[::1]:5174";
+const receiptClockSkewMs = 2_000;
 
 export interface SignedEvidencePack {
   request_id: string;
@@ -202,7 +203,7 @@ function failure(reason: string, checks: EvidenceVerification["checks"], pack?: 
   return { valid: false, reason, checks, ...(pack ? { pack } : {}) };
 }
 
-function timestampCheck(receipt: Record<string, unknown>, now: number): VerificationCheck {
+function timestampCheck(receipt: Record<string, unknown>, now: number, clockSkewMs: number): VerificationCheck {
   if (typeof receipt.issued_at !== "string" || typeof receipt.expires_at !== "string" ||
       !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(receipt.issued_at) ||
       !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(receipt.expires_at)) {
@@ -213,7 +214,7 @@ function timestampCheck(receipt: Record<string, unknown>, now: number): Verifica
   if (!Number.isFinite(issued) || !Number.isFinite(expires) || expires <= issued) {
     return { valid: false, detail: "Receipt timestamps are invalid." };
   }
-  if (issued > now) {
+  if (issued > now + clockSkewMs) {
     return { valid: false, detail: "Receipt was issued in the future." };
   }
   if (now >= expires) {
@@ -313,7 +314,7 @@ export async function verifyEvidencePack(
     : { valid: false, detail: "Receipt issuer or key ID does not match the published payer key." };
   const nowValue = options.now instanceof Date ? options.now.getTime() : options.now ?? Date.now();
   checks.expiry = Number.isFinite(nowValue)
-    ? timestampCheck(receipt, nowValue)
+    ? timestampCheck(receipt, nowValue, receiptClockSkewMs)
     : { valid: false, detail: "Verification clock is invalid." };
   if (!checks.issuerAndKid.valid || !checks.expiry.valid) {
     return failure(!checks.issuerAndKid.valid ? checks.issuerAndKid.detail : checks.expiry.detail, checks, pack);
@@ -340,6 +341,7 @@ export async function verifyEvidencePack(
   const verification = await verifyReceipt(input.receipt, publicJwk(keyDocument), {
     expectedIssuer: keyDocument.issuer,
     nonceStore: options.nonceStore ?? defaultNonceStore,
+    clockSkewMs: receiptClockSkewMs,
     now: options.now,
   });
   checks.replay = verification.valid

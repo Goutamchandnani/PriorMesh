@@ -62,7 +62,7 @@ const verification = await verifyReceipt(receipt, keys.publicKeyJwk, {
 if (!verification.valid) throw new Error(verification.reason);
 ```
 
-Receipts expire after five minutes by default. `verifyReceipt` checks the schema, issuer (when `expectedIssuer` is supplied), signature, issue/expiry times, and consumes each nonce once. Applications that need replay protection across reloads or devices should provide a durable `NonceStore`; the in-memory implementation only protects the lifetime of that JavaScript context. Ed25519 is fail-closed when unavailable; no fallback algorithm is silently selected.
+Receipts expire after five minutes by default. `verifyReceipt` checks the schema, issuer (when `expectedIssuer` is supplied), signature, issue/expiry times, and consumes each nonce once. `clockSkewMs` (default `0`, maximum five minutes) allows a bounded issuer clock lead when checking `issued_at`; it never extends the signed `expires_at` boundary. Applications that need replay protection across reloads or devices should provide a durable `NonceStore`; the in-memory implementation only protects the lifetime of that JavaScript context. Ed25519 is fail-closed when unavailable; no fallback algorithm is silently selected.
 
 ## Inspect peer text
 

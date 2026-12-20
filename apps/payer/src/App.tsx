@@ -268,29 +268,29 @@ export default function App() {
         </div>
 
         <form className="request-form" onSubmit={evaluateRequest}>
-          <label>
+          <label htmlFor="request-id">
             Request ID
-            <input maxLength={80} onChange={(event) => setForm({ ...form, request_id: event.target.value })} required value={form.request_id} />
+            <input id="request-id" maxLength={80} name="request_id" onChange={(event) => setForm({ ...form, request_id: event.target.value })} required value={form.request_id} />
           </label>
-          <label>
+          <label htmlFor="procedure-code">
             Procedure code
-            <input maxLength={40} onChange={(event) => setForm({ ...form, procedure_code: event.target.value.toUpperCase() })} required value={form.procedure_code} />
+            <input id="procedure-code" maxLength={40} name="procedure_code" onChange={(event) => setForm({ ...form, procedure_code: event.target.value.toUpperCase() })} required value={form.procedure_code} />
           </label>
-          <label>
+          <label htmlFor="diagnosis-code">
             Diagnosis code
-            <input maxLength={12} onChange={(event) => setForm({ ...form, diagnosis_code: event.target.value.toUpperCase() })} required value={form.diagnosis_code} />
+            <input id="diagnosis-code" maxLength={12} name="diagnosis_code" onChange={(event) => setForm({ ...form, diagnosis_code: event.target.value.toUpperCase() })} required value={form.diagnosis_code} />
           </label>
-          <label>
+          <label htmlFor="plan-tier">
             Plan tier
-            <select onChange={(event) => setForm({ ...form, plan_tier: event.target.value })} value={form.plan_tier}>
+            <select id="plan-tier" name="plan_tier" onChange={(event) => setForm({ ...form, plan_tier: event.target.value })} value={form.plan_tier}>
               <option value="GOLD">GOLD</option>
               <option value="SILVER">SILVER</option>
               <option value="BRONZE">BRONZE</option>
             </select>
           </label>
-          <label className="full-width">
+          <label className="full-width" htmlFor="clinical-justification-code">
             Clinical justification code <span className="optional-label">optional</span>
-            <input maxLength={40} onChange={(event) => setForm({ ...form, clinical_justification_code: event.target.value.toUpperCase() })} value={form.clinical_justification_code} />
+            <input id="clinical-justification-code" maxLength={40} name="clinical_justification_code" onChange={(event) => setForm({ ...form, clinical_justification_code: event.target.value.toUpperCase() })} value={form.clinical_justification_code} />
           </label>
           <div className="form-actions full-width">
             <button className="secondary-button" disabled={busy} onClick={checkRequirements} type="button">Check requirements</button>

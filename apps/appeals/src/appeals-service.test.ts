@@ -176,6 +176,43 @@ describe("Appeals evidence verification and review", () => {
     expect(result.checks.expiry.detail).toMatch(/expired/i);
   });
 
+  it("allows a small issuer clock lead but still rejects at the exact expiry", async () => {
+    const keys = await generateSigningKeyPair();
+    const issuer = "https://payer.example";
+    const kid = "clock-skew-test-key";
+    const issuedAt = Date.parse("2026-12-18T12:00:00.000Z");
+    const receipt = await createSignedReceipt({
+      issuer,
+      kid,
+      request_id: "clock-skew-appeal-001",
+      decision: "denied",
+      rule_id: "PM-TEST-DENY",
+      shared_fields: ["request_id", "procedure_code", "diagnosis_code", "plan_tier"],
+    }, keys.privateKeyJwk, { now: issuedAt, expiresInMs: 60_000 });
+    const document: PayerPublicKeyDocument = {
+      kid,
+      issuer,
+      kty: "OKP",
+      crv: "Ed25519",
+      x: String(keys.publicKeyJwk.x),
+    };
+    const pack = unsignedExpiredPack(receipt);
+    const options = {
+      fetcher: keyFetcher(document),
+      payerOrigin,
+      nonceStore: new InMemoryNonceStore(),
+    };
+
+    const skewed = await verifyEvidencePack(pack, { ...options, now: issuedAt - 500 });
+    expect(skewed.valid).toBe(true);
+    expect(skewed.checks.expiry.valid).toBe(true);
+
+    const expired = await verifyEvidencePack(pack, { ...options, now: issuedAt + 60_000 });
+    expect(expired.valid).toBe(false);
+    expect(expired.checks.expiry.valid).toBe(false);
+    expect(expired.checks.expiry.detail).toMatch(/expired/i);
+  });
+
   it("rejects replayed nonces and does not accept a signed approval as an appeal", async () => {
     const pack = await payerSignedPack();
     const nonceStore = new InMemoryNonceStore();

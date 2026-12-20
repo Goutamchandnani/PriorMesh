@@ -49,6 +49,7 @@ export class InMemoryNonceStore implements NonceStore {
 
 export interface ReceiptVerificationOptions {
   now?: Date | number;
+  /** Allows bounded issuer clock lead; receipt expiry is always enforced strictly. */
   clockSkewMs?: number;
   expectedIssuer?: string;
   nonceStore?: NonceStore;
@@ -244,7 +245,7 @@ export async function verifyReceipt(
   if (Date.parse(signedReceipt.issued_at) > now + clockSkewMs) {
     return { valid: false, reason: "Receipt was issued in the future." };
   }
-  if (now >= Date.parse(signedReceipt.expires_at) + clockSkewMs) {
+  if (now >= Date.parse(signedReceipt.expires_at)) {
     return { valid: false, reason: "Receipt has expired." };
   }
 

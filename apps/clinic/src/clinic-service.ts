@@ -133,6 +133,7 @@ const DEFAULT_PINS: ClinicPeerPins = {
 };
 
 const defaultPayerOrigin = "http://[::1]:5174";
+const receiptClockSkewMs = 2_000;
 const configuredPayerOrigin = import.meta.env.VITE_PAYER_ORIGIN?.trim() || defaultPayerOrigin;
 const defaultNonceStore = new InMemoryNonceStore();
 let activeCaseId: DemoPresetId = "approved";
@@ -413,6 +414,7 @@ export async function verifyDecisionReceipt(
   return verifyReceipt(receipt, publicJwk(keyDocument), {
     expectedIssuer: keyDocument.issuer,
     nonceStore: options.nonceStore ?? defaultNonceStore,
+    clockSkewMs: receiptClockSkewMs,
     ...(options.now === undefined ? {} : { now: options.now }),
   });
 }

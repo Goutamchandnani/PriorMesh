@@ -171,6 +171,22 @@ describe("signed decision receipts", () => {
     })).resolves.toMatchObject({ valid: false, reason: expect.stringContaining("future") });
   });
 
+  it("allows bounded issuer clock lead without extending receipt expiry", async () => {
+    const receipt = await makeReceipt();
+    const issuedAt = Date.parse(receipt.issued_at);
+
+    await expect(verifyReceipt(receipt, keys.publicKeyJwk, {
+      now: issuedAt - 500,
+      clockSkewMs: 500,
+      nonceStore: new InMemoryNonceStore(),
+    })).resolves.toEqual({ valid: true });
+    await expect(verifyReceipt(receipt, keys.publicKeyJwk, {
+      now: Date.parse(receipt.expires_at),
+      clockSkewMs: 5_000,
+      nonceStore: new InMemoryNonceStore(),
+    })).resolves.toMatchObject({ valid: false, reason: expect.stringContaining("expired") });
+  });
+
   it("accepts a nonce only once", async () => {
     const receipt = await makeReceipt();
     const nonceStore = new InMemoryNonceStore();
