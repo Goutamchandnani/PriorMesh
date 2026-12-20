@@ -1,7 +1,7 @@
 import { createSignedReceipt } from "@priormesh/consent-receipt";
-import { applyPayerCors, handlePreflight, type PayerApiRequest, type PayerApiResponse, setNoStore } from "./_http.ts";
-import { getSigningConfiguration } from "./_keys.ts";
-import { evaluatePolicy } from "./_policy.ts";
+import { applyPayerCors, handlePreflight, type PayerApiRequest, type PayerApiResponse, setNoStore } from "./_http.js";
+import { getSigningConfiguration } from "./_keys.js";
+import { evaluatePolicy } from "./_policy.js";
 
 const acceptedFields = new Set([
   "request_id",

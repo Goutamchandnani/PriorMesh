@@ -1,5 +1,5 @@
-import { applyPayerCors, handlePreflight, type PayerApiRequest, type PayerApiResponse, setNoStore } from "./_http.ts";
-import { getProcedureRequirements } from "./_policy.ts";
+import { applyPayerCors, handlePreflight, type PayerApiRequest, type PayerApiResponse, setNoStore } from "./_http.js";
+import { getProcedureRequirements } from "./_policy.js";
 
 const procedureCodePattern = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
 

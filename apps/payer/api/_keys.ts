@@ -1,4 +1,4 @@
-import { DEV_DEMO_PRIVATE_KEY_JWK } from "./_dev-key.ts";
+import { DEV_DEMO_PRIVATE_KEY_JWK } from "./_dev-key.js";
 
 const DEMO_KID = "priormesh-payer-demo-v1";
 const DEMO_ISSUER = "https://payer.priormesh.example";

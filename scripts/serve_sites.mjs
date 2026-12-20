@@ -1,6 +1,7 @@
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +11,19 @@ const sites = [
   { name: "appeals", port: 5175, root: fileURLToPath(new URL("../apps/appeals/dist/", import.meta.url)) },
 ];
 const localPayerPublicKey = fileURLToPath(new URL("./local-payer-public-key.json", import.meta.url));
+const payerApiDirectory = new URL("../apps/payer/api/", import.meta.url);
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.endsWith(".js") && context.parentURL?.startsWith(payerApiDirectory.href)) {
+      const sourceUrl = new URL(`${specifier.slice(0, -3)}.ts`, context.parentURL);
+      if (existsSync(fileURLToPath(sourceUrl))) {
+        return nextResolve(sourceUrl.href, context);
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
 
 const workerPolicy = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'";
 const payerApiHandlers = await Promise.all([
