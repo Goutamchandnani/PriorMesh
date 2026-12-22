@@ -151,3 +151,26 @@
 - Self-review: Reviewed every file in the committed and pending Phase 6 changes against `AGENTS.md` sections 4 and 6; `git diff --check phase-5..HEAD` and the final working-tree diff check passed. No `vendor/agentic-web/`, copied `public/runtime/`, or private payer policy/key code changed; earlier phase tags remain unchanged. The Phase 6 updates to shared receipt verification, Appeals verification, Payer UI copy, and Clinic consent are within the requested polish scope. Clinic consent tests cover approval, refusal (including no retry/prepare/submit after refusal), and unavailable confirmation support.
 - Manual follow-up: No real Otari/BYOK key was supplied, so real model acceptance and an interactive BYOK session remain unverified. No Devpost submission was made.
 - Built and reviewed by: Junie (`gpt-6-luna`).
+
+## Phase 6.1 — focused UI and UX polish
+
+- Date: 2026-12-22.
+- Asked: Simplify the Clinic and Appeals workflows, add a Clinic/Payer/Appeals origin switcher to all three apps, replace Payer's native confirmation dialog, fix same-pack Appeals re-verification, and keep all security and conformance gates intact. Do not edit upstream/runtime files or move prior tags.
+- Owner authorization: The owner approved pushing and production redeployment. After the bundled Chrome DevTools CLI failed to create its daemon PID file, the owner explicitly authorized proceeding without local browser screenshots and asked that the omission be recorded.
+- Work: Added compact, environment-aware three-origin navigation to Clinic, Payer, and Appeals. Consolidated Clinic into the three requested cards and Appeals into evidence verification, minimised case/reviewer, and BYOK cards; moved Appeals intake above chat and tucked raw JSON input into a collapsed details panel. Appeals now treats a canonical match of the already-verified active pack as an idempotent UI re-check; the receipt verifier's nonce store and replay rejection remain unchanged. Replaced Payer's native `confirm()` with a styled page modal and clarified its closed-peer-policy manifest note.
+- Payer manifest pin: The new manifest digest is `sha256:1ff58568448ed43987009fc0d89c3e733661f4eacf37d7d8c47c9592124086b7`; updated the Clinic fallback pin, README usage sample, and the Clinic Vercel `VITE_PAYER_MANIFEST_PIN` for Production and Preview. The live manifest, network, and public verification-key bytes each matched their expected SHA-256 pin.
+- Local gates:
+  - `npm run lint`: PASS.
+  - `npm run typecheck`: PASS in Appeals, Clinic, Payer, and consent-receipt workspaces.
+  - `npm test`: PASS; 81 tests across 9 files (Appeals 11, Clinic 20, Payer 19, consent-receipt 31), including same-pack idempotence and replay rejection.
+  - `npm run build`: PASS; the consent-receipt package and all three Vite apps built.
+  - `npm run conformance:local`: PASS; Clinic, Payer, and Appeals passed Stage 1, and local API plus denied-flow smoke checks passed.
+  - Tracked non-example `.env` count: `0`.
+  - Expected limitations: local conformance uses loopback HTTP; real Otari model acceptance was skipped because `CONFORMANCE_OTARI_API_KEY` was unset.
+- Commit and deployment: Source commit `8d4fd32` was pushed to `origin/main`. Vercel Production deployments all completed with `✓ Ready`: Clinic deployment `7LLfmw56mu9dCCnUz3AADU3HtCZ8`, Payer `BTxQJ1hXjz8YG8rhY3syaorPgvXf`, and Appeals `4etizE9ZdbPcCcR5LDjvUij3WP6U`. Stable aliases remain `https://priormesh-clinic.vercel.app`, `https://priormesh-payer.vercel.app`, and `https://priormesh-appeals.vercel.app`.
+- Live Stage 1 audit: `node vendor/agentic-web/conformance/check_site.mjs` returned `Result: PASS` for Clinic, Payer, and Appeals. Clinic P4 passed; its scripted visitor declined the partner-consent prompt, so P5 reported `No partner.` P2 real-model acceptance was skipped on all three sites because the Otari test key was unavailable.
+- Live artifact pins: PASS; `@priormesh/consent-receipt` verified the exact fetched Payer bytes: manifest `sha256:1ff58568448ed43987009fc0d89c3e733661f4eacf37d7d8c47c9592124086b7`, network `sha256:9cee5ec6f02f3f7190d65f239b6edb44f827b6ec42520b02b4a71e755ed2062c`, and public key `sha256:4fbc3286446f6818893cbeaf535c3b2d20144320f2e15694d4a0005a5878ceed`; each returned HTTP 200 and `PASS`.
+- Problems and omissions: `npx vercel` could not run `whoami` because npm reported an `ENOTEMPTY` rename in its cached CLI directory; the already-installed Vercel CLI 69.5.1 was invoked directly and authenticated/deployed successfully. Per the owner's approval, no local visual browser review or screenshot refresh was performed; the existing files under `docs/screenshots/` still show the prior UI and are not evidence of this polish pass.
+- Self-review: Reviewed the Phase 6.1 UI and helper changes against `AGENTS.md` sections 4 and 6; `git diff --check` passed. Only Clinic/Payer/Appeals UI code, the Appeals regression test, the Clinic manifest pin references, the Payer public manifest note, and this log changed. No `vendor/agentic-web/`, copied `public/runtime/`, private payer policy/key code, or previous phase tag was modified.
+- Manual follow-up: Real Otari/BYOK model acceptance and screenshots of the refreshed UI remain unverified; no Devpost submission was made.
+- Built and reviewed by: Junie (`gpt-6-luna`).
