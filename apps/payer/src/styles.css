@@ -82,6 +82,36 @@ h3 {
   color: #b6e2d3;
 }
 
+.origin-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 1.15rem;
+}
+
+.origin-switcher a {
+  padding: 0.45rem 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.27);
+  border-radius: 999px;
+  background: rgba(5, 42, 47, 0.2);
+  color: #e4f4ef;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.origin-switcher a:hover,
+.origin-switcher a.active {
+  background: #e2f4eb;
+  color: #0f4e4b;
+}
+
+.origin-switcher a.active {
+  border-color: #e2f4eb;
+}
+
 .hero-copy {
   max-width: 40rem;
   margin-bottom: 0;
@@ -411,6 +441,73 @@ footer p {
   margin-bottom: 0.35rem;
 }
 
+.modal-backdrop {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(11, 34, 39, 0.62);
+}
+
+.confirmation-modal {
+  width: min(35rem, 100%);
+  max-height: min(90vh, 48rem);
+  overflow: auto;
+  padding: clamp(1.3rem, 4vw, 2rem);
+  border: 1px solid #cfe0da;
+  border-radius: 1.1rem;
+  background: #fff;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.25);
+}
+
+.confirmation-modal h2 {
+  margin-bottom: 0.65rem;
+  color: #153d43;
+  font-size: 1.5rem;
+  letter-spacing: -0.04em;
+}
+
+.confirmation-modal > p:not(.eyebrow) {
+  color: #61777c;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.confirmation-modal dl {
+  margin: 1rem 0 0;
+}
+
+.confirmation-modal dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid #e3ece8;
+}
+
+.confirmation-modal dt {
+  color: #617a75;
+  font-size: 0.78rem;
+}
+
+.confirmation-modal dd {
+  margin: 0;
+  color: #25484a;
+  font-size: 0.79rem;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  margin-top: 1.35rem;
+}
+
 @media (max-width: 720px) {
   .page-shell {
     width: min(100% - 1.25rem, 42rem);
@@ -447,5 +544,23 @@ footer p {
   .section-heading {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .modal-actions button {
+    width: 100%;
+  }
+
+  .confirmation-modal dl > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+
+  .confirmation-modal dd {
+    text-align: left;
   }
 }

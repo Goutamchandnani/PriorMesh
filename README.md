@@ -51,7 +51,7 @@ declare const payerPublicKeyText: string;
 declare const receipt: SignedReceipt;
 
 const peerPins = await verifyPeerArtifactBundle(manifestText, networkText, {
-  manifest: "sha256:dcb1d3bcf9a796f76f083e19a4d3d5674889264c2b4a83a8b3b7ea7927a88a15",
+  manifest: "sha256:1ff58568448ed43987009fc0d89c3e733661f4eacf37d7d8c47c9592124086b7",
   network: "sha256:9cee5ec6f02f3f7190d65f239b6edb44f827b6ec42520b02b4a71e755ed2062c",
 });
 const keyPin = await verifyArtifactPin(payerPublicKeyText,

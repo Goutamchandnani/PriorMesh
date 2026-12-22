@@ -358,6 +358,23 @@ export async function verifyEvidencePack(
   return { valid: true, checks, pack };
 }
 
+export function isAlreadyVerifiedActivePack(
+  candidate: SignedEvidencePack,
+  activePack: SignedEvidencePack | null,
+  verification: EvidenceVerification | null,
+  decisionRecorded: boolean,
+): boolean {
+  if (decisionRecorded || !activePack || !verification?.valid || !verification.pack) {
+    return false;
+  }
+  try {
+    const snapshot = canonicalJson(candidate);
+    return snapshot === canonicalJson(activePack) && snapshot === canonicalJson(verification.pack);
+  } catch {
+    return false;
+  }
+}
+
 export function recordAppealDecision(
   pack: SignedEvidencePack,
   action: ReviewerAction,

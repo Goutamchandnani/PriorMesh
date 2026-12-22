@@ -20,6 +20,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .appeals-hero { display: flex; min-height: 225px; align-items: flex-end; justify-content: space-between; gap: 26px; padding: 38px 42px; border: 0; color: #fff; background: radial-gradient(circle at 84% 22%, rgb(92 191 166 / 30%), transparent 15rem), linear-gradient(118deg, #123f48, #0d6364 68%, #188077); box-shadow: 0 24px 54px rgb(17 71 74 / 20%); }
 .eyebrow { margin: 0 0 10px; color: #4c8582; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .appeals-hero .eyebrow { color: #b6e2d4; }
+.origin-switcher { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 20px; }
+.origin-switcher a { padding: 7px 12px; border: 1px solid rgb(255 255 255 / 27%); border-radius: 999px; color: #e4f4ef; background: rgb(5 42 47 / 20%); font-size: .78rem; font-weight: 700; text-decoration: none; transition: background 150ms ease, color 150ms ease; }
+.origin-switcher a:hover, .origin-switcher a.active { color: #0f4e4b; background: #e2f4eb; }
+.origin-switcher a.active { border-color: #e2f4eb; }
 h1, h2, h3, p { margin-top: 0; }
 h1, h2, h3 { font-family: Manrope, "DM Sans", sans-serif; }
 h1 { max-width: 660px; margin-bottom: 12px; font-size: clamp(2.2rem, 5vw, 3.5rem); letter-spacing: -.055em; line-height: 1.04; }
@@ -43,8 +47,21 @@ h1 { max-width: 660px; margin-bottom: 12px; font-size: clamp(2.2rem, 5vw, 3.5rem
 .button.secondary { border-color: #bfd5d0; color: #145658; background: #f4faf7; }
 .file-button { position: relative; overflow: hidden; }
 .file-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.demo-buttons { padding-top: 14px; border-top: 1px solid #e4ece9; }
-.demo-buttons > span { flex-basis: 100%; color: #6a807c; font-size: .75rem; }
+.demo-buttons { margin: 0 0 20px; }
+.demo-pill { min-height: 38px; padding: 8px 13px; border: 1px solid #bcd8cd; border-radius: 999px; color: #145b55; background: #eff8f3; cursor: pointer; font-size: .78rem; font-weight: 750; transition: background 150ms ease, transform 150ms ease; }
+.demo-pill:not(:disabled):hover { transform: translateY(-1px); background: #e1f1e8; }
+.demo-pill:disabled { cursor: wait; opacity: .55; }
+.verification-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 17px 0 12px; border-top: 1px solid #e3ece8; }
+.verification-heading .muted-copy { margin-bottom: 5px; }
+.verification-heading h3 { margin: 0; color: #174e4b; font-size: 1rem; }
+.verification-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.evidence-details { margin: 2px 0 16px; padding: 12px 14px; border: 1px solid #e0eae6; border-radius: 10px; background: #fbfdfc; }
+.evidence-details summary { color: #27665a; cursor: pointer; font-size: .82rem; font-weight: 750; }
+.evidence-details[open] summary { margin-bottom: 6px; }
+.evidence-details .muted-copy { margin: 12px 0 2px; font-size: .78rem; }
+.already-verified { margin: 0 0 14px; padding: 10px 13px; border: 1px solid #a9d2bd; border-radius: 9px; color: #1b654e; background: #eaf6ef; font-size: .78rem; }
+.intake-panel .checks-list > div { padding: 8px 0; }
+.intake-panel .checks-list dd { max-width: 72%; }
 .text-button { padding: 6px 0; border: 0; color: #14696a; background: transparent; cursor: pointer; font-size: .78rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .text-button:disabled { cursor: wait; opacity: .5; }
 .busy-indicator { padding: 7px 10px; border-radius: 999px; color: #145658; background: #e7f4ef; font-size: .78rem; font-weight: 700; }
@@ -63,6 +80,11 @@ h1 { max-width: 660px; margin-bottom: 12px; font-size: clamp(2.2rem, 5vw, 3.5rem
 .check-pending strong { color: #84918e; }
 .verification-reason, .error-banner { margin: 15px 0 0; padding: 12px 15px; border: 1px solid #efc2c2; border-radius: 9px; color: #8e252b; background: #fff2f0; font-size: .82rem; }
 .case-panel h3 { margin: 22px 0 5px; color: #174e4b; font-size: 1rem; }
+.case-panel > h3:first-child, .reviewer-panel > h3:first-child { margin-top: 0; }
+.review-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 24px; }
+.reviewer-panel { padding: 20px; border: 1px solid #e0eae6; border-radius: 14px; background: #fbfdfc; }
+.reviewer-panel .muted-copy { margin-bottom: 10px; font-size: .8rem; }
+.reviewer-panel .input-label { margin-top: 12px; }
 .privacy-assurance { margin: 17px 0 0; padding: 13px 15px; border-left: 3px solid #85bda7; color: #32644f; background: #eff8f2; font-size: .79rem; line-height: 1.5; }
 .empty-state { padding: 16px; border: 1px dashed #b6d2c7; border-radius: 9px; color: #68827b; background: #fbfdfc; font-size: .83rem; }
 .reason-input { width: min(350px, 100%); min-height: 40px; padding: 9px 11px; border: 1px solid #cbdcd7; border-radius: 8px; color: #25484a; background: #fbfdfc; }
@@ -86,6 +108,7 @@ footer { padding: 24px 10px 4px; color: #758b89; font-size: .76rem; text-align: 
   .appeals-hero { min-height: auto; flex-direction: column; align-items: flex-start; padding: 28px; }
   .appeals-notice { align-items: flex-start; flex-direction: column; gap: 8px; }
   .intake-actions { align-items: stretch; }
+  .review-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 560px) {
@@ -93,8 +116,11 @@ footer { padding: 24px 10px 4px; color: #758b89; font-size: .76rem; text-align: 
   .appeals-hero, .panel { padding: 20px; border-radius: 15px; }
   .appeals-hero h1 { font-size: 2.25rem; }
   .section-heading { flex-direction: column; }
+  .verification-heading { align-items: flex-start; flex-direction: column; }
+  .verification-controls { justify-content: flex-start; }
   .checks-list > div, .case-summary-list > div, .shared-fields-list > div, .confirmation-modal dl > div { align-items: flex-start; flex-direction: column; gap: 6px; }
   .checks-list dd, .case-summary-list dd, .shared-fields-list dd, .confirmation-modal dd { max-width: 100%; text-align: left; }
   .review-actions .button, .intake-actions .button, .modal-actions .button { width: 100%; }
   .modal-actions { flex-direction: column-reverse; }
+  .demo-pill { flex: 1 1 100%; }
 }

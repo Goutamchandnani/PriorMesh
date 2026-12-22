@@ -34,6 +34,60 @@ function displayCap(value: number | { amount: number; currency: string } | undef
   return `${value.amount.toLocaleString()} ${value.currency}`;
 }
 
+type SiteName = "clinic" | "payer" | "appeals";
+
+const productionOrigins: Record<SiteName, string> = {
+  clinic: "https://priormesh-clinic.vercel.app",
+  payer: "https://priormesh-payer.vercel.app",
+  appeals: "https://priormesh-appeals.vercel.app",
+};
+
+const localPorts: Record<SiteName, number> = { clinic: 5173, payer: 5174, appeals: 5175 };
+
+function originFor(site: SiteName, active: SiteName): string {
+  if (site === active) {
+    return window.location.origin;
+  }
+  const configured = {
+    clinic: import.meta.env.VITE_CLINIC_ORIGIN,
+    payer: import.meta.env.VITE_PAYER_ORIGIN,
+    appeals: import.meta.env.VITE_APPEALS_ORIGIN,
+  }[site]?.trim();
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+  if (isLocal) {
+    try {
+      const configuredUrl = configured ? new URL(configured) : null;
+      if (configuredUrl && ["localhost", "127.0.0.1", "[::1]"].includes(configuredUrl.hostname)) {
+        return configuredUrl.origin;
+      }
+    } catch {
+      // Use the matching local workspace origin when no valid local override is configured.
+    }
+    return `${window.location.protocol}//${window.location.hostname}:${localPorts[site]}`;
+  }
+  try {
+    const configuredUrl = configured ? new URL(configured) : null;
+    if (configuredUrl && !["localhost", "127.0.0.1", "[::1]"].includes(configuredUrl.hostname)) {
+      return configuredUrl.origin;
+    }
+  } catch {
+    // Use the published HTTPS origin when no valid production override is configured.
+  }
+  return productionOrigins[site];
+}
+
+function SiteSwitcher({ active }: { active: SiteName }) {
+  return (
+    <nav aria-label="PriorMesh sites" className="origin-switcher">
+      {(["clinic", "payer", "appeals"] as const).map((site) => (
+        <a aria-current={site === active ? "page" : undefined} className={site === active ? "active" : ""} href={`${originFor(site, active)}/`} key={site}>
+          {site[0].toUpperCase()}{site.slice(1)}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export default function App() {
   const [caseId, setCaseId] = useState<DemoPresetId>(getActiveSyntheticCaseId());
   const [requirements, setRequirements] = useState<RequirementsResponse | null>(null);
@@ -157,6 +211,7 @@ export default function App() {
           <p className="eyebrow">PriorMesh · Clinic Referral Portal</p>
           <h1>Share the minimum. Verify the decision.</h1>
           <p className="hero-copy">A browser-run prior-authorisation demo with coded fields and an independently verified payer receipt.</p>
+          <SiteSwitcher active="clinic" />
         </div>
         <div className="demo-badge"><span aria-hidden="true">●</span> Synthetic demo data</div>
       </header>
@@ -167,57 +222,46 @@ export default function App() {
         <span className="field-note">FHIR-aligned fields</span>
       </section>
 
-      <section className="preset-section" aria-labelledby="preset-title">
+      <section className="workflow workspace" aria-labelledby="workflow-title">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">Choose a fictional case</p>
-            <h2 id="preset-title">Demo presets</h2>
+            <p className="eyebrow">Interactive prior-authorisation workspace</p>
+            <h2 id="workflow-title">Choose a case, then follow three steps</h2>
           </div>
-          <p>One click loads only synthetic values into this browser.</p>
-        </div>
-        <div className="preset-grid">
-          <button className={`preset-card ${caseId === "approved" ? "selected" : ""}`} onClick={() => choosePreset("approved")} type="button">
-            <span className="preset-index">01</span><strong>Approved MRI</strong><span>Verify a signed approval and coverage cap.</span>
-          </button>
-          <button className={`preset-card ${caseId === "denied" ? "selected" : ""}`} onClick={() => choosePreset("denied")} type="button">
-            <span className="preset-index">02</span><strong>Denied screening</strong><span>Verify the denial and open its minimised pack in Appeals.</span>
-          </button>
-          <button className={`preset-card ${caseId === "tamper" ? "selected" : ""}`} onClick={() => choosePreset("tamper")} type="button">
-            <span className="preset-index">03</span><strong>Tamper / policy guard</strong><span>Simulate a changed peer artifact and an injected reply.</span>
-          </button>
-        </div>
-      </section>
-
-      <section className="case-summary" aria-labelledby="case-title">
-        <div>
-          <p className="eyebrow">Selected synthetic case</p>
-          <h2 id="case-title">{currentCase.label}</h2>
-        </div>
-        <div className="case-codes">
-          <span><small>Procedure</small>{currentCase.procedure_code}</span>
-          <span><small>Diagnosis</small>{currentCase.diagnosis_code}</span>
-          <span><small>Plan</small>{currentCase.plan_tier}</span>
-          <span><small>Request</small>{currentCase.request_id}</span>
-        </div>
-      </section>
-
-      <section className="workflow" aria-labelledby="workflow-title">
-        <div className="section-heading">
-          <div><p className="eyebrow">Three steps · payer artifacts pinned before each call</p><h2 id="workflow-title">Prior-authorisation flow</h2></div>
           {busy && <span className="busy-indicator" role="status">Working…</span>}
+        </div>
+        <div className="workspace-presets" aria-label="Synthetic demo presets">
+          <button aria-pressed={caseId === "approved"} className={`workspace-preset ${caseId === "approved" ? "selected" : ""}`} onClick={() => choosePreset("approved")} type="button">
+            <span>01</span> Approved MRI
+          </button>
+          <button aria-pressed={caseId === "denied"} className={`workspace-preset ${caseId === "denied" ? "selected" : ""}`} onClick={() => choosePreset("denied")} type="button">
+            <span>02</span> Denied screening
+          </button>
+          <button aria-pressed={caseId === "tamper"} className={`workspace-preset ${caseId === "tamper" ? "selected" : ""}`} onClick={() => choosePreset("tamper")} type="button">
+            <span>03</span> Tamper / policy guard
+          </button>
+        </div>
+        <div className="active-case-row" aria-label={`Active synthetic case: ${currentCase.label}`}>
+          <strong>{currentCase.label}</strong>
+          <div className="case-codes">
+            <span><small>Procedure</small>{currentCase.procedure_code}</span>
+            <span><small>Diagnosis</small>{currentCase.diagnosis_code}</span>
+            <span><small>Plan</small>{currentCase.plan_tier}</span>
+            <span><small>Request ID</small>{currentCase.request_id}</span>
+          </div>
         </div>
         <div className="steps-grid">
           <article className={`step-card ${requirements ? "complete" : ""}`}>
             <span className="step-number">1</span>
             <h3>Check requirements</h3>
-            <p>Fetches the minimum coded-field requirements after verifying the payer manifest, network and public key pins.</p>
+            <p>Check coded requirements after validating the Payer artifact pins.</p>
             <button className="button secondary" disabled={busy} onClick={checkStep} type="button">Check requirements</button>
             {requirements && <div className="result-note"><strong>{requirements.requires_prior_authorisation ? "Prior authorisation required" : "No prior authorisation required"}</strong><span>Required: {requirements.required_fields.join(", ")}</span></div>}
           </article>
           <article className={`step-card ${prepared ? "complete" : ""}`}>
             <span className="step-number">2</span>
-            <h3>Confirm minimum fields</h3>
-            <p>Applies an explicit named-field allowlist locally. Unlisted patient details stay in the Clinic browser.</p>
+            <h3>Prepare coded fields</h3>
+            <p>Prepare only named coded fields; patient details stay in this browser.</p>
             <button className="button secondary" disabled={busy || !canSubmit} onClick={prepareStep} type="button">Prepare coded fields</button>
             {!requirements && <small className="button-hint">Check payer requirements in step 1 first.</small>}
             {requirements && !canSubmit && <small className="button-hint">No prior authorisation is required for this procedure.</small>}
@@ -225,12 +269,19 @@ export default function App() {
           </article>
           <article className={`step-card ${decision ? "complete" : ""}`}>
             <span className="step-number">3</span>
-            <h3>Submit for a signed decision</h3>
-            <p>Review the exact coded payload, confirm in the page, then verify the receipt signature, expiry and nonce.</p>
+            <h3>Review &amp; submit</h3>
+            <p>Review the payload, confirm on this page, then verify the signed receipt.</p>
             <button className="button primary" disabled={busy || !canSubmit || !prepared} onClick={() => setConfirmationOpen(true)} type="button">Review &amp; submit</button>
             {canSubmit && !prepared && <small className="button-hint">Prepare the coded fields in step 2 first.</small>}
           </article>
         </div>
+        {caseId === "tamper" && (
+          <div className="guard-demo-inline">
+            <div><strong>Fail-closed policy guard</strong><span>Simulates a changed public artifact and an injected peer reply; no payer decision request is sent.</span></div>
+            <button className="button secondary" disabled={busy} onClick={runTamperDemo} type="button">Run policy guard demo</button>
+            {tamperResult && <div className={`guard-result ${tamperResult.blocked ? "blocked" : ""}`} role="status"><strong>{tamperResult.blocked ? "Blocked as expected" : "Guard check incomplete"}</strong><span>{tamperResult.status}</span><span>Artifact mismatch: {tamperResult.artifactMismatch ? "detected" : "not detected"} · Injection flags: {tamperResult.injectionFlags.join(", ") || "none"}</span></div>}
+          </div>
+        )}
         {error && <p className="error-banner" role="alert">{error}</p>}
       </section>
 
@@ -257,56 +308,45 @@ export default function App() {
             <span className="private-footnote">Verified locally against the outbound named-field allowlist.</span>
           </div>
         </div>
-      </section>
-
-      {decision && (
-        <section className="receipt-card" aria-labelledby="receipt-title">
-          <div className="receipt-header">
-            <div><p className="eyebrow">Signed payer response</p><h2 id="receipt-title">Decision receipt</h2></div>
-            <span className={`decision-badge ${decision.receipt.decision}`}>{decision.receipt.decision.replaceAll("_", " ")}</span>
-          </div>
-          <p className="receipt-summary">{decision.summary}</p>
-          <dl className="receipt-details">
-            <div><dt>Signature verification</dt><dd className="verified">✓ Ed25519 verified</dd></div>
-            <div><dt>Rule ID</dt><dd>{decision.receipt.rule_id}</dd></div>
-            <div><dt>Coverage cap</dt><dd>{displayCap(decision.receipt.coverage_cap)}</dd></div>
-            <div><dt>Shared fields</dt><dd>{decision.receipt.shared_fields.join(", ")}</dd></div>
-            <div><dt>Issued</dt><dd>{displayDate(decision.receipt.issued_at)}</dd></div>
-            <div><dt>Expires</dt><dd>{displayDate(decision.receipt.expires_at)}</dd></div>
-            <div><dt>One-time nonce</dt><dd className="mono">{decision.receipt.nonce}</dd></div>
-            <div><dt>Key ID</dt><dd>{decision.receipt.kid}</dd></div>
-          </dl>
-          {decision.rationale && <p className="receipt-rationale">{decision.rationale}</p>}
-          <p className="trust-note">The receipt is verified against the pinned payer public key. Demo keys are not production trust anchors.</p>
-          {denialPack && (
-            <div className="appeals-handoff" aria-label="Verified denial handoff">
-              <div>
-                <strong>Verified denial — ready for independent Appeals review</strong>
-                <span>Only request_id, the signed receipt and the disclosed coded fields are included.</span>
-              </div>
-              <a className="button primary" href={createAppealsHandoffUrl(denialPack)} rel="noopener noreferrer" target="_blank">
-                Open in Appeals Portal
-              </a>
-              <button className="button secondary" onClick={copyDenialPack} type="button">
-                {handoffCopied ? "Evidence pack copied" : "Copy signed evidence pack"}
-              </button>
+        {decision && (
+          <div className="receipt-inline" aria-labelledby="receipt-title">
+            <div className="receipt-header">
+              <div><p className="eyebrow">Signed payer response</p><h2 id="receipt-title">Decision receipt</h2></div>
+              <span className={`decision-badge ${decision.receipt.decision}`}>{decision.receipt.decision.replaceAll("_", " ")}</span>
             </div>
-          )}
-        </section>
-      )}
-
-      <section className="guard-demo" aria-labelledby="guard-title">
-        <div>
-          <p className="eyebrow">Fail-closed demonstration</p>
-          <h2 id="guard-title">Tampered peer / prompt-injection guard</h2>
-          <p>Uses public artifacts only, simulates a one-byte network change in memory and inspects a synthetic untrusted reply. It never submits a payer decision request.</p>
-        </div>
-        <button className="button secondary" disabled={busy} onClick={runTamperDemo} type="button">Run policy guard demo</button>
-        {tamperResult && <div className={`guard-result ${tamperResult.blocked ? "blocked" : ""}`} role="status"><strong>{tamperResult.blocked ? "Blocked as expected" : "Guard check incomplete"}</strong><span>{tamperResult.status}</span><span>Artifact mismatch: {tamperResult.artifactMismatch ? "detected" : "not detected"} · Injection flags: {tamperResult.injectionFlags.join(", ") || "none"}</span></div>}
+            <p className="receipt-summary">{decision.summary}</p>
+            <dl className="receipt-details">
+              <div><dt>Signature verification</dt><dd className="verified">✓ Ed25519 verified</dd></div>
+              <div><dt>Rule ID</dt><dd>{decision.receipt.rule_id}</dd></div>
+              <div><dt>Coverage cap</dt><dd>{displayCap(decision.receipt.coverage_cap)}</dd></div>
+              <div><dt>Shared fields</dt><dd>{decision.receipt.shared_fields.join(", ")}</dd></div>
+              <div><dt>Issued</dt><dd>{displayDate(decision.receipt.issued_at)}</dd></div>
+              <div><dt>Expires</dt><dd>{displayDate(decision.receipt.expires_at)}</dd></div>
+              <div><dt>One-time nonce</dt><dd className="mono">{decision.receipt.nonce}</dd></div>
+              <div><dt>Key ID</dt><dd>{decision.receipt.kid}</dd></div>
+            </dl>
+            {decision.rationale && <p className="receipt-rationale">{decision.rationale}</p>}
+            <p className="trust-note">The receipt is verified against the pinned payer public key. Demo keys are not production trust anchors.</p>
+            {denialPack && (
+              <div className="appeals-handoff" aria-label="Verified denial handoff">
+                <div>
+                  <strong>Verified denial — ready for independent Appeals review</strong>
+                  <span>Only request_id, the signed receipt and the disclosed coded fields are included.</span>
+                </div>
+                <a className="button primary" href={createAppealsHandoffUrl(denialPack)} rel="noopener noreferrer" target="_blank">
+                  Open in Appeals Portal
+                </a>
+                <button className="button secondary" onClick={copyDenialPack} type="button">
+                  {handoffCopied ? "Evidence pack copied" : "Copy signed evidence pack"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="assistant-section" aria-labelledby="assistant-title">
-        <div><p className="eyebrow">Browser-run agent · Bring your own key</p><h2 id="assistant-title">Ask the Clinic assistant</h2></div>
+        <div><p className="eyebrow">Card 3 · Browser-run BYOK agent</p><h2 id="assistant-title">Ask the Clinic assistant</h2></div>
         <p>The visitor-provided router, model and key are managed by the browser runtime settings. Keys are never included in Clinic-to-Payer requests.</p>
         <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the workflow above remains available.</p>
         <div id="agent-app">

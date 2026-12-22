@@ -10,6 +10,7 @@ import decideHandler from "../../payer/api/decide.js";
 import {
   createDemoEvidencePack,
   decodeEvidencePackFromUrl,
+  isAlreadyVerifiedActivePack,
   parseEvidencePackJson,
   recordAppealDecision,
   verifyEvidencePack,
@@ -231,6 +232,22 @@ describe("Appeals evidence verification and review", () => {
     });
     expect(nonDenial.valid).toBe(false);
     expect(nonDenial.checks.decision.valid).toBe(false);
+  });
+
+  it("recognizes only the same active verified pack as an idempotent panel re-check", async () => {
+    const pack = await payerSignedPack();
+    const options = { fetcher: keyFetcher(), payerOrigin, nonceStore: new InMemoryNonceStore() };
+    const verified = await verifyEvidencePack(pack, options);
+
+    expect(verified.valid).toBe(true);
+    expect(isAlreadyVerifiedActivePack(pack, pack, verified, false)).toBe(true);
+    expect(isAlreadyVerifiedActivePack({ ...pack }, pack, verified, false)).toBe(true);
+    expect(isAlreadyVerifiedActivePack({ ...pack, request_id: "different-request" }, pack, verified, false)).toBe(false);
+    expect(isAlreadyVerifiedActivePack(pack, pack, verified, true)).toBe(false);
+
+    const replay = await verifyEvidencePack(pack, options);
+    expect(replay.valid).toBe(false);
+    expect(replay.checks.replay.valid).toBe(false);
   });
 
   it("blocks instruction-like pack text and never returns it as review data", async () => {

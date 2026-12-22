@@ -19,7 +19,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Partner sites are not configured in this phase."
+    "note": "Closed peer policy: Payer serves coded requirements and signed decisions without calling downstream peers."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

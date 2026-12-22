@@ -94,6 +94,60 @@ function displayDate(value: string): string {
   return new Date(value).toLocaleString();
 }
 
+type SiteName = "clinic" | "payer" | "appeals";
+
+const productionOrigins: Record<SiteName, string> = {
+  clinic: "https://priormesh-clinic.vercel.app",
+  payer: "https://priormesh-payer.vercel.app",
+  appeals: "https://priormesh-appeals.vercel.app",
+};
+
+const localPorts: Record<SiteName, number> = { clinic: 5173, payer: 5174, appeals: 5175 };
+
+function originFor(site: SiteName, active: SiteName): string {
+  if (site === active) {
+    return window.location.origin;
+  }
+  const configured = {
+    clinic: import.meta.env.VITE_CLINIC_ORIGIN,
+    payer: import.meta.env.VITE_PAYER_ORIGIN,
+    appeals: import.meta.env.VITE_APPEALS_ORIGIN,
+  }[site]?.trim();
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+  if (isLocal) {
+    try {
+      const configuredUrl = configured ? new URL(configured) : null;
+      if (configuredUrl && ["localhost", "127.0.0.1", "[::1]"].includes(configuredUrl.hostname)) {
+        return configuredUrl.origin;
+      }
+    } catch {
+      // Use the matching local workspace origin when no valid local override is configured.
+    }
+    return `${window.location.protocol}//${window.location.hostname}:${localPorts[site]}`;
+  }
+  try {
+    const configuredUrl = configured ? new URL(configured) : null;
+    if (configuredUrl && !["localhost", "127.0.0.1", "[::1]"].includes(configuredUrl.hostname)) {
+      return configuredUrl.origin;
+    }
+  } catch {
+    // Use the published HTTPS origin when no valid production override is configured.
+  }
+  return productionOrigins[site];
+}
+
+function SiteSwitcher({ active }: { active: SiteName }) {
+  return (
+    <nav aria-label="PriorMesh sites" className="origin-switcher">
+      {(["clinic", "payer", "appeals"] as const).map((site) => (
+        <a aria-current={site === active ? "page" : undefined} className={site === active ? "active" : ""} href={`${originFor(site, active)}/`} key={site}>
+          {site[0].toUpperCase()}{site.slice(1)}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export default function App() {
   const [form, setForm] = useState<DecisionForm>({ ...defaultForm });
   const [publicKey, setPublicKey] = useState<PublicKeyDocument | null>(null);
@@ -102,6 +156,7 @@ export default function App() {
   const [verification, setVerification] = useState("Not verified yet");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmationOpen, setConfirmationOpen] = useState(false);
   const nonceStore = useRef(new InMemoryNonceStore());
 
   useEffect(() => {
@@ -165,14 +220,13 @@ export default function App() {
     }
   }
 
-  async function evaluateRequest(event: FormEvent<HTMLFormElement>) {
+  function requestEvaluation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const confirmed = window.confirm(
-      `Evaluate this synthetic ${form.procedure_code} request? Only request_id, procedure_code, diagnosis_code, plan_tier, and any coded justification will be sent.`,
-    );
-    if (!confirmed) {
-      return;
-    }
+    setConfirmationOpen(true);
+  }
+
+  async function evaluateRequest() {
+    setConfirmationOpen(false);
     setBusy(true);
     setError("");
     setDecision(null);
@@ -237,6 +291,7 @@ export default function App() {
           <p className="eyebrow">PriorMesh · Payer Trust</p>
           <h1>Prior authorisation, with less data exposed.</h1>
           <p className="hero-copy">A synthetic payer demonstration that answers coded requirements and returns a verifiable decision receipt.</p>
+          <SiteSwitcher active="payer" />
         </div>
         <div className="trust-chip" aria-label="Public signing key">
           <span className="status-dot" />
@@ -267,7 +322,7 @@ export default function App() {
           ))}
         </div>
 
-        <form className="request-form" onSubmit={evaluateRequest}>
+        <form className="request-form" onSubmit={requestEvaluation}>
           <label htmlFor="request-id">
             Request ID
             <input id="request-id" maxLength={80} name="request_id" onChange={(event) => setForm({ ...form, request_id: event.target.value })} required value={form.request_id} />
@@ -353,6 +408,26 @@ export default function App() {
           <div data-ns-slot="settings"></div>
         </div>
       </section>
+      {confirmationOpen && (
+        <div className="modal-backdrop">
+          <section aria-labelledby="evaluate-confirm-title" aria-modal="true" className="confirmation-modal" role="dialog">
+            <p className="eyebrow">Payer page confirmation</p>
+            <h2 id="evaluate-confirm-title">Evaluate this synthetic request?</h2>
+            <p>Only these coded fields will be sent to the Payer decision endpoint. This action does not include patient identifiers, free-text notes, or your model key.</p>
+            <dl>
+              <div><dt>Request ID</dt><dd>{form.request_id}</dd></div>
+              <div><dt>Procedure</dt><dd>{form.procedure_code}</dd></div>
+              <div><dt>Diagnosis</dt><dd>{form.diagnosis_code}</dd></div>
+              <div><dt>Plan tier</dt><dd>{form.plan_tier}</dd></div>
+              {form.clinical_justification_code && <div><dt>Justification code</dt><dd>{form.clinical_justification_code}</dd></div>}
+            </dl>
+            <div className="modal-actions">
+              <button className="secondary-button" disabled={busy} onClick={() => setConfirmationOpen(false)} type="button">No, cancel</button>
+              <button className="primary-button" disabled={busy} onClick={() => void evaluateRequest()} type="button">Yes, evaluate request</button>
+            </div>
+          </section>
+        </div>
+      )}
       <footer>
         <p>PriorMesh demonstrates minimal, named-field exchange. It is not a real coverage determination or a production trust service.</p>
         {publicKey && <p>{publicKey.note}</p>}
