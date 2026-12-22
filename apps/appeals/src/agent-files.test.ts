@@ -20,15 +20,20 @@ describe("appeals public agent files", () => {
     expect(network.tools.some((tool: { name: string }) => tool.name === networkEntry.front_man)).toBe(true);
     expect(network.tools.some((tool: { name: string }) => tool.name === "appeals_verification_specialist")).toBe(true);
     expect(network.tools.some((tool: { toolbox?: string }) => tool.toolbox === "website_verify_evidence_pack")).toBe(true);
-    expect(network.tools.some((tool: { toolbox?: string }) => tool.toolbox === "website_record_appeal_decision")).toBe(true);
+    expect(network.tools.some((tool: { toolbox?: string }) => tool.toolbox === "website_record_appeal_decision")).toBe(false);
     expect(links.networks.priormesh_appeals).toEqual({});
 
     const frontAgent = network.tools.find((tool: { name: string }) => tool.name === networkEntry.front_man);
     expect(frontAgent.tools).toContain("appeals_verification_specialist");
+    expect(frontAgent.tools).not.toContain("website_record_appeal_decision");
+    expect(frontAgent.instructions).toMatch(/loaded on the Appeals page.*call website_verify_evidence_pack with no arguments/i);
+    expect(frontAgent.instructions).toMatch(/strictly read-only verification and explanation/i);
+    expect(frontAgent.instructions).toMatch(/cannot approve, overturn, uphold, or decide an appeal/i);
+    expect(frontAgent.instructions).toMatch(/only a human utilisation reviewer.*explicit on-page confirmation/i);
     expect(frontAgent.allow.to_upstream.sly_data).toEqual([
       "request_id", "decision", "rule_id", "shared_fields", "appeal_outcome",
     ]);
-    expect(manifest.actions.agentTools).toEqual(["verify_evidence_pack", "record_appeal_decision"]);
+    expect(manifest.actions.agentTools).toEqual(["verify_evidence_pack"]);
 
     const visit = (value: unknown) => {
       if (Array.isArray(value)) {

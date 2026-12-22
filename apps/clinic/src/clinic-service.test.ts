@@ -136,7 +136,7 @@ describe("Clinic prior-authorisation flow", () => {
     const result = receipts?.[0] as unknown as { result: Record<string, unknown>; slyData: Record<string, unknown> };
     const prepared = prepareSyntheticCase("approved");
 
-    expect(result.result).toEqual({ ok: true, prepared_fields: prepared.sharedFieldNames });
+    expect(result.result).toEqual({ ok: true, ...prepared.shared, prepared_fields: prepared.sharedFieldNames });
     expect(result.result).not.toHaveProperty("sly_data");
     expect(result.slyData).toEqual(prepared.shared);
   });

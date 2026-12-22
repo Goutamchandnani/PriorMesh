@@ -23,6 +23,7 @@ const verifiedPacks = new WeakMap<object, string>();
 const decidedPacks = new WeakSet<object>();
 
 export const APPEALS_PAYER_ORIGIN = import.meta.env.VITE_PAYER_ORIGIN?.trim() || "http://[::1]:5174";
+export const ACTIVE_EVIDENCE_PACK_SESSION_KEY = "priormesh-appeals-active-pack-v1";
 const receiptClockSkewMs = 2_000;
 
 export interface SignedEvidencePack {
@@ -363,11 +364,19 @@ export function isAlreadyVerifiedActivePack(
   activePack: SignedEvidencePack | null,
   verification: EvidenceVerification | null,
   decisionRecorded: boolean,
+  now: Date | number = Date.now(),
 ): boolean {
   if (decisionRecorded || !activePack || !verification?.valid || !verification.pack) {
     return false;
   }
   try {
+    const timestamp = now instanceof Date ? now.getTime() : now;
+    const issuedAt = Date.parse(candidate.receipt.issued_at);
+    const expiresAt = Date.parse(candidate.receipt.expires_at);
+    if (!Number.isFinite(timestamp) || !Number.isFinite(issuedAt) || !Number.isFinite(expiresAt) ||
+        timestamp < issuedAt - receiptClockSkewMs || timestamp >= expiresAt) {
+      return false;
+    }
     const snapshot = canonicalJson(candidate);
     return snapshot === canonicalJson(activePack) && snapshot === canonicalJson(verification.pack);
   } catch {
@@ -427,6 +436,81 @@ export function parseEvidencePackJson(text: string): SignedEvidencePack {
     throw new Error("Evidence pack must contain only request_id, shared_fields and receipt.");
   }
   return value as unknown as SignedEvidencePack;
+}
+
+function safeSessionEvidencePack(value: unknown): value is SignedEvidencePack {
+  const sharedFields = isRecord(value) ? value.shared_fields : undefined;
+  if (!isRecord(value) || !exactKeys(value, ["request_id", "shared_fields", "receipt"]) ||
+      !isRecord(sharedFields) || !containsOnlySafeCodedFields(sharedFields) || value.request_id !== sharedFields.request_id ||
+      !isRecord(value.receipt)) {
+    return false;
+  }
+  const receipt = value.receipt;
+  const receiptFields = new Set([
+    "version", "issuer", "kid", "request_id", "decision", "rule_id", "coverage_cap",
+    "shared_fields", "issued_at", "expires_at", "nonce", "signature",
+  ]);
+  const requiredReceiptFields = [
+    "version", "issuer", "kid", "request_id", "decision", "rule_id", "shared_fields",
+    "issued_at", "expires_at", "nonce", "signature",
+  ];
+  const receiptStringFields = requiredReceiptFields.filter((field) => field !== "shared_fields");
+  const receiptSharedFields = receipt.shared_fields;
+  if (Object.keys(receipt).some((field) => !receiptFields.has(field)) ||
+      !receiptStringFields.every((field) => typeof receipt[field] === "string") ||
+      !Object.keys(receipt).every((field) => field === "coverage_cap" || requiredReceiptFields.includes(field)) ||
+      receipt.request_id !== value.request_id || !Array.isArray(receiptSharedFields) ||
+      !receiptSharedFields.every((field) => typeof field === "string")) {
+    return false;
+  }
+  if (receipt.coverage_cap !== undefined) {
+    const cap = receipt.coverage_cap;
+    if (typeof cap !== "number" && (!isRecord(cap) || !exactKeys(cap, ["amount", "currency"]) ||
+        typeof cap.amount !== "number" || typeof cap.currency !== "string")) {
+      return false;
+    }
+  }
+  const fieldNames = Object.keys(sharedFields);
+  if (receiptSharedFields.length !== fieldNames.length ||
+      fieldNames.some((field) => receiptSharedFields.includes(field) !== true)) {
+    return false;
+  }
+  const textValues: string[] = [];
+  return collectText(value, textValues) && inspectPeerText(textValues.join(" ")).safe;
+}
+
+export function persistActiveEvidencePack(
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+  pack: SignedEvidencePack | null,
+): void {
+  if (!pack) {
+    storage.removeItem(ACTIVE_EVIDENCE_PACK_SESSION_KEY);
+    return;
+  }
+  if (!safeSessionEvidencePack(pack)) {
+    storage.removeItem(ACTIVE_EVIDENCE_PACK_SESSION_KEY);
+    return;
+  }
+  storage.setItem(ACTIVE_EVIDENCE_PACK_SESSION_KEY, canonicalJson(pack));
+}
+
+export function restoreActiveEvidencePack(
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+): SignedEvidencePack | null {
+  const raw = storage.getItem(ACTIVE_EVIDENCE_PACK_SESSION_KEY);
+  if (raw === null) {
+    return null;
+  }
+  try {
+    const pack = parseEvidencePackJson(raw);
+    if (safeSessionEvidencePack(pack)) {
+      return pack;
+    }
+  } catch {
+    // Discard malformed or non-minimised browser session data.
+  }
+  storage.removeItem(ACTIVE_EVIDENCE_PACK_SESSION_KEY);
+  return null;
 }
 
 export function decodeEvidencePackFromUrl(url: URL): SignedEvidencePack | undefined {

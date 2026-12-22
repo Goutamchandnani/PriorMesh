@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createSignedReceipt,
   generateSigningKeyPair,
@@ -10,18 +10,30 @@ import decideHandler from "../../payer/api/decide.js";
 import {
   createDemoEvidencePack,
   decodeEvidencePackFromUrl,
+  ACTIVE_EVIDENCE_PACK_SESSION_KEY,
   isAlreadyVerifiedActivePack,
+  persistActiveEvidencePack,
   parseEvidencePackJson,
   recordAppealDecision,
+  restoreActiveEvidencePack,
   verifyEvidencePack,
   type PayerPublicKeyDocument,
   type SignedEvidencePack,
 } from "./appeals-service.js";
+import {
+  APPEALS_ACTIVE_STATE_REQUEST_EVENT,
+  APPEALS_VERIFICATION_UPDATE_EVENT,
+  type AppealsPageState,
+} from "./appeals-page-events.js";
 import { registerAppealsActions } from "./site-actions.js";
 
 const payerOrigin = "http://[::1]:5174";
 const appealsOrigin = "http://[::1]:5175";
 const publicKeyDocument = JSON.parse(readFileSync(new URL("../../../scripts/local-payer-public-key.json", import.meta.url), "utf8")) as PayerPublicKeyDocument;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 async function callDecision(input: Record<string, unknown>, origin = appealsOrigin): Promise<{ status: number; body: Record<string, unknown>; headers: Record<string, string> }> {
   let status = 200;
@@ -244,6 +256,7 @@ describe("Appeals evidence verification and review", () => {
     expect(isAlreadyVerifiedActivePack({ ...pack }, pack, verified, false)).toBe(true);
     expect(isAlreadyVerifiedActivePack({ ...pack, request_id: "different-request" }, pack, verified, false)).toBe(false);
     expect(isAlreadyVerifiedActivePack(pack, pack, verified, true)).toBe(false);
+    expect(isAlreadyVerifiedActivePack(pack, pack, verified, false, Date.parse(pack.receipt.expires_at))).toBe(false);
 
     const replay = await verifyEvidencePack(pack, options);
     expect(replay.valid).toBe(false);
@@ -300,5 +313,90 @@ describe("Appeals evidence verification and review", () => {
     });
     expect(calls).toContain(`${payerOrigin}/api/decide`);
     expect(demo.receipt.decision).toBe("denied");
+  });
+
+  it("verifies the active page pack without JSON arguments and makes same-pack rechecks idempotent", async () => {
+    const pack = await payerSignedPack();
+    let activeState: AppealsPageState = { pack, verification: null, decisionRecorded: false };
+    const page = new EventTarget();
+    let publicKeyFetches = 0;
+    vi.stubGlobal("window", page);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      publicKeyFetches += 1;
+      return keyFetcher()(input, init);
+    });
+    page.addEventListener(APPEALS_ACTIVE_STATE_REQUEST_EVENT, (event) => {
+      event.preventDefault();
+      (event as CustomEvent<{ respond: (state: AppealsPageState) => void }>).detail.respond(activeState);
+    });
+    page.addEventListener(APPEALS_VERIFICATION_UPDATE_EVENT, (event) => {
+      const update = (event as CustomEvent<{ pack: SignedEvidencePack; verification: AppealsPageState["verification"] }>).detail;
+      activeState = { ...activeState, pack: update.pack, verification: update.verification };
+    });
+
+    const actions = new Map<string, Record<string, unknown>>();
+    registerAppealsActions({ register: (definition) => actions.set(String(definition.name), definition) });
+    const verify = actions.get("verify_evidence_pack")?.execute as (input?: { evidence_pack?: unknown; raw_json?: string }) => Promise<Record<string, unknown>>;
+    expect(verify).toBeTypeOf("function");
+
+    const first = await verify({});
+    expect(first).toMatchObject({
+      ok: true,
+      request_id: pack.request_id,
+      procedure_code: "MRI-WHOLE-BODY",
+      diagnosis_code: "Z00.0",
+      plan_tier: "GOLD",
+      decision: "denied",
+      rule_id: pack.receipt.rule_id,
+      kid: publicKeyDocument.kid,
+      verification_checks: {
+        signature: true,
+        issuerAndKid: true,
+        expiry: true,
+        replay: true,
+        sharedFields: true,
+        decision: true,
+        untrustedText: true,
+      },
+    });
+    expect(activeState.verification?.valid).toBe(true);
+    expect(publicKeyFetches).toBe(1);
+    expect(JSON.stringify(first)).not.toContain("patient_name");
+    expect(JSON.stringify(first)).not.toContain("clinical_notes");
+
+    const repeated = await verify();
+    expect(repeated).toMatchObject({ ok: true, already_verified: true, request_id: pack.request_id });
+    expect(publicKeyFetches).toBe(1);
+
+    activeState = { ...activeState, decisionRecorded: true };
+    await expect(verify()).resolves.toMatchObject({ ok: false, reason: expect.stringMatching(/decision.*already.*recorded/i) });
+    expect(publicKeyFetches).toBe(1);
+
+    const explicit = await payerSignedPack();
+    const raw = await verify({ raw_json: JSON.stringify(explicit) });
+    expect(raw).toMatchObject({ ok: true, request_id: explicit.request_id, procedure_code: "MRI-WHOLE-BODY" });
+  });
+
+  it("persists only minimised active packs in session storage", async () => {
+    const values = new Map<string, string>();
+    const storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => { values.set(key, value); },
+      removeItem: (key) => { values.delete(key); },
+    };
+    const pack = await payerSignedPack();
+
+    persistActiveEvidencePack(storage, pack);
+    expect(restoreActiveEvidencePack(storage)).toEqual(pack);
+    expect(values.get(ACTIVE_EVIDENCE_PACK_SESSION_KEY)).not.toContain("patient_name");
+    expect(values.get(ACTIVE_EVIDENCE_PACK_SESSION_KEY)).not.toContain("clinical_notes");
+
+    const withPrivateField = {
+      ...pack,
+      shared_fields: { ...pack.shared_fields, patient_name: "Synthetic Person" },
+    } as SignedEvidencePack;
+    persistActiveEvidencePack(storage, withPrivateField);
+    expect(restoreActiveEvidencePack(storage)).toBeNull();
+    expect(values.has(ACTIVE_EVIDENCE_PACK_SESSION_KEY)).toBe(false);
   });
 });

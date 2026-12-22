@@ -1,17 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import {
   checkRequirements,
   createAppealsHandoffUrl,
   createDenialEvidencePack,
-  getActiveSyntheticCaseId,
   getSyntheticCase,
   prepareSyntheticCase,
   runTamperPolicyDemo,
   selectSyntheticCase,
   submitPriorAuthorization,
   type DemoPresetId,
-  type RequirementsResponse,
 } from "./clinic-service.js";
+import {
+  CLINIC_CONFIRMATION_REQUEST_EVENT,
+  CLINIC_WORKSPACE_UPDATE_EVENT,
+  requestClinicPageConfirmation,
+  type ClinicPageConfirmationDetail,
+} from "./clinic-page-events.js";
+import {
+  clinicWorkspaceReducer,
+  createClinicWorkspaceState,
+  type ClinicWorkspaceUpdate,
+} from "./clinic-workspace.js";
 
 const privateFieldLabels = [
   ["Synthetic patient name", "patient_name"],
@@ -89,14 +98,11 @@ function SiteSwitcher({ active }: { active: SiteName }) {
 }
 
 export default function App() {
-  const [caseId, setCaseId] = useState<DemoPresetId>(getActiveSyntheticCaseId());
-  const [requirements, setRequirements] = useState<RequirementsResponse | null>(null);
-  const [prepared, setPrepared] = useState<ReturnType<typeof prepareSyntheticCase> | null>(null);
-  const [decision, setDecision] = useState<Awaited<ReturnType<typeof submitPriorAuthorization>> | null>(null);
-  const [tamperResult, setTamperResult] = useState<Awaited<ReturnType<typeof runTamperPolicyDemo>> | null>(null);
+  const [workspace, dispatchWorkspace] = useReducer(clinicWorkspaceReducer, undefined, createClinicWorkspaceState);
+  const { caseId, requirements, prepared, decision, tamperResult } = workspace;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const [pendingConfirmation, setPendingConfirmation] = useState<ClinicPageConfirmationDetail | null>(null);
   const [handoffCopied, setHandoffCopied] = useState(false);
   const currentCase = getSyntheticCase(caseId);
   const canSubmit = requirements?.requires_prior_authorisation === true;
@@ -105,6 +111,16 @@ export default function App() {
     : null;
 
   useEffect(() => {
+    const handleWorkspaceUpdate = (event: Event) => {
+      dispatchWorkspace((event as CustomEvent<ClinicWorkspaceUpdate>).detail);
+    };
+    const handleConfirmationRequest = (event: Event) => {
+      event.preventDefault();
+      setPendingConfirmation((event as CustomEvent<ClinicPageConfirmationDetail>).detail);
+    };
+    window.addEventListener(CLINIC_WORKSPACE_UPDATE_EVENT, handleWorkspaceUpdate);
+    window.addEventListener(CLINIC_CONFIRMATION_REQUEST_EVENT, handleConfirmationRequest);
+
     const status = document.getElementById("assistant-status");
     const siteModuleUrl = new URL("/site.js", window.location.href).href;
 
@@ -120,28 +136,34 @@ export default function App() {
           status.textContent = "The assistant could not load. The synthetic Clinic workflow is still available below.";
         }
       });
+
+    return () => {
+      window.removeEventListener(CLINIC_WORKSPACE_UPDATE_EVENT, handleWorkspaceUpdate);
+      window.removeEventListener(CLINIC_CONFIRMATION_REQUEST_EVENT, handleConfirmationRequest);
+    };
   }, []);
 
   function choosePreset(nextCaseId: DemoPresetId) {
     selectSyntheticCase(nextCaseId);
-    setCaseId(nextCaseId);
-    setRequirements(null);
-    setPrepared(null);
-    setDecision(null);
-    setTamperResult(null);
+    dispatchWorkspace({ type: "case-selected", caseId: nextCaseId });
     setError("");
-    setConfirmationOpen(false);
+    if (pendingConfirmation) {
+      pendingConfirmation.resolve(false);
+      setPendingConfirmation(null);
+    }
     setHandoffCopied(false);
   }
 
   async function checkStep() {
+    if (!await requestClinicPageConfirmation({ kind: "requirements", procedure_code: currentCase.procedure_code })) {
+      return;
+    }
     setBusy(true);
     setError("");
-    setDecision(null);
     try {
-      setRequirements(await checkRequirements(currentCase.procedure_code));
+      const result = await checkRequirements(currentCase.procedure_code);
+      dispatchWorkspace({ type: "requirements-checked", caseId, requirements: result });
     } catch (reason) {
-      setRequirements(null);
       setError(reason instanceof Error ? reason.message : "Requirements could not be checked.");
     } finally {
       setBusy(false);
@@ -154,37 +176,43 @@ export default function App() {
       return;
     }
     setError("");
-    setDecision(null);
     try {
-      setPrepared(prepareSyntheticCase(caseId));
+      const nextPrepared = prepareSyntheticCase(caseId);
+      dispatchWorkspace({ type: "fields-prepared", caseId, sharedFields: nextPrepared.shared });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The coded fields could not be prepared.");
     }
   }
 
-  async function confirmSubmission() {
-    if (!prepared) {
-      return;
-    }
-    setConfirmationOpen(false);
+  async function submitPrepared(sharedFields: Record<string, unknown>) {
     setBusy(true);
     setError("");
     try {
-      setDecision(await submitPriorAuthorization(prepared.shared, { confirmed: true }));
+      const result = await submitPriorAuthorization(sharedFields, { confirmed: true });
+      dispatchWorkspace({ type: "decision-received", caseId, decision: result });
     } catch (reason) {
-      setDecision(null);
       setError(reason instanceof Error ? reason.message : "The payer request was blocked.");
     } finally {
       setBusy(false);
     }
   }
 
+  async function requestSubmission(sharedFields: Record<string, unknown>) {
+    if (await requestClinicPageConfirmation({ kind: "submit", shared_fields: sharedFields as Record<string, string> })) {
+      await submitPrepared(sharedFields);
+    }
+  }
+
+  function resolvePageConfirmation(confirmed: boolean) {
+    pendingConfirmation?.resolve(confirmed);
+    setPendingConfirmation(null);
+  }
+
   async function runTamperDemo() {
     setBusy(true);
     setError("");
-    setTamperResult(null);
     try {
-      setTamperResult(await runTamperPolicyDemo());
+      dispatchWorkspace({ type: "tamper-demo-finished", caseId, result: await runTamperPolicyDemo() });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The policy guard demo could not run.");
     } finally {
@@ -271,7 +299,7 @@ export default function App() {
             <span className="step-number">3</span>
             <h3>Review &amp; submit</h3>
             <p>Review the payload, confirm on this page, then verify the signed receipt.</p>
-            <button className="button primary" disabled={busy || !canSubmit || !prepared} onClick={() => setConfirmationOpen(true)} type="button">Review &amp; submit</button>
+            <button className="button primary" disabled={busy || !canSubmit || !prepared} onClick={() => prepared && void requestSubmission(prepared.shared)} type="button">Review &amp; submit</button>
             {canSubmit && !prepared && <small className="button-hint">Prepare the coded fields in step 2 first.</small>}
           </article>
         </div>
@@ -357,16 +385,26 @@ export default function App() {
         </div>
       </section>
 
-      {confirmationOpen && prepared && (
+      {pendingConfirmation && (
         <div className="modal-backdrop">
-          <section aria-labelledby="confirm-title" aria-modal="true" className="confirmation-modal" role="dialog">
+          <section aria-labelledby="clinic-confirm-title" aria-modal="true" className="confirmation-modal" role="dialog">
             <p className="eyebrow">Clinic page confirmation</p>
-            <h2 id="confirm-title">Send these coded fields to the payer?</h2>
-            <p>The request is irreversible. No name, synthetic patient ID, date of birth or notes are included.</p>
-            <dl>{prepared.sharedFieldNames.map((field) => <div key={field}><dt>{field}</dt><dd>{String(prepared.shared[field])}</dd></div>)}</dl>
+            <h2 id="clinic-confirm-title">
+              {pendingConfirmation.request.kind === "requirements" ? "Contact the Payer to check requirements?" : "Send these coded fields to the Payer?"}
+            </h2>
+            {pendingConfirmation.request.kind === "requirements" ? (
+              <p>Only the coded procedure_code {pendingConfirmation.request.procedure_code} will be sent for this public requirements lookup.</p>
+            ) : (
+              <>
+                <p>The request is irreversible. No name, synthetic patient ID, date of birth or notes are included.</p>
+                <dl>{Object.entries(pendingConfirmation.request.shared_fields).map(([field, value]) => <div key={field}><dt>{field}</dt><dd>{value}</dd></div>)}</dl>
+              </>
+            )}
             <div className="modal-actions">
-              <button className="button secondary" disabled={busy} onClick={() => setConfirmationOpen(false)} type="button">No, keep it in Clinic</button>
-              <button className="button primary" disabled={busy} onClick={confirmSubmission} type="button">Yes, submit coded fields</button>
+              <button className="button secondary" disabled={busy} onClick={() => resolvePageConfirmation(false)} type="button">No, cancel</button>
+              <button className="button primary" disabled={busy} onClick={() => resolvePageConfirmation(true)} type="button">
+                {pendingConfirmation.request.kind === "requirements" ? "Yes, check requirements" : "Yes, submit coded fields"}
+              </button>
             </div>
           </section>
         </div>

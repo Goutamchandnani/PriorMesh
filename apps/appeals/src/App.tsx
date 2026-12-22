@@ -1,17 +1,26 @@
 import { useEffect, useState } from "react";
 import {
   APPEALS_PAYER_ORIGIN,
+  ACTIVE_EVIDENCE_PACK_SESSION_KEY,
   createDemoEvidencePack,
   decodeEvidencePackFromUrl,
   isAlreadyVerifiedActivePack,
+  persistActiveEvidencePack,
   parseEvidencePackJson,
   recordAppealDecision,
+  restoreActiveEvidencePack,
   verifyEvidencePack,
   type AppealDecision,
   type EvidenceVerification,
   type ReviewerAction,
   type SignedEvidencePack,
 } from "./appeals-service.js";
+import {
+  APPEALS_ACTIVE_STATE_REQUEST_EVENT,
+  APPEALS_VERIFICATION_UPDATE_EVENT,
+  type AppealsPageState,
+  type AppealsVerificationUpdate,
+} from "./appeals-page-events.js";
 
 const checkLabels: Record<keyof EvidenceVerification["checks"], string> = {
   signature: "Ed25519 signature",
@@ -82,8 +91,15 @@ function SiteSwitcher({ active }: { active: SiteName }) {
 }
 
 export default function App() {
-  const [pack, setPack] = useState<SignedEvidencePack | null>(null);
-  const [inputText, setInputText] = useState("");
+  const [restoredPack] = useState(() => {
+    try {
+      return restoreActiveEvidencePack(window.sessionStorage);
+    } catch {
+      return null;
+    }
+  });
+  const [pack, setPack] = useState<SignedEvidencePack | null>(restoredPack);
+  const [inputText, setInputText] = useState(restoredPack ? JSON.stringify(restoredPack, null, 2) : "");
   const [verification, setVerification] = useState<EvidenceVerification | null>(null);
   const [outcome, setOutcome] = useState<AppealDecision | null>(null);
   const [pendingAction, setPendingAction] = useState<ReviewerAction | null>(null);
@@ -99,6 +115,10 @@ export default function App() {
         setPack(initialPack);
         setInputText(JSON.stringify(initialPack, null, 2));
         window.history.replaceState(null, "", window.location.pathname);
+        void verifyCandidate(initialPack);
+      } else if (restoredPack) {
+        setInputText(JSON.stringify(restoredPack, null, 2));
+        void verifyCandidate(restoredPack);
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The handoff URL could not be read.");
@@ -121,6 +141,47 @@ export default function App() {
         console.error("Appeals assistant startup failed", reason);
       });
   }, []);
+
+  useEffect(() => {
+    const handleActiveStateRequest = (event: Event) => {
+      event.preventDefault();
+      (event as CustomEvent<{ respond: (state: AppealsPageState) => void }>).detail.respond({
+        pack,
+        verification,
+        decisionRecorded: Boolean(outcome),
+      });
+    };
+    const handleVerificationUpdate = (event: Event) => {
+      const update = (event as CustomEvent<AppealsVerificationUpdate>).detail;
+      const sameVerifiedPack = isAlreadyVerifiedActivePack(update.pack, pack, verification, false);
+      setPack(update.pack);
+      setInputText(JSON.stringify(update.pack, null, 2));
+      setVerification(update.verification);
+      setAlreadyVerified(update.alreadyVerified === true);
+      if (!sameVerifiedPack) {
+        setOutcome(null);
+        setPendingAction(null);
+      }
+    };
+    window.addEventListener(APPEALS_ACTIVE_STATE_REQUEST_EVENT, handleActiveStateRequest);
+    window.addEventListener(APPEALS_VERIFICATION_UPDATE_EVENT, handleVerificationUpdate);
+    return () => {
+      window.removeEventListener(APPEALS_ACTIVE_STATE_REQUEST_EVENT, handleActiveStateRequest);
+      window.removeEventListener(APPEALS_VERIFICATION_UPDATE_EVENT, handleVerificationUpdate);
+    };
+  }, [pack, verification, outcome]);
+
+  useEffect(() => {
+    try {
+      if (pack) {
+        persistActiveEvidencePack(window.sessionStorage, pack);
+      } else {
+        window.sessionStorage.removeItem(ACTIVE_EVIDENCE_PACK_SESSION_KEY);
+      }
+    } catch {
+      // Session storage is optional; the page remains usable when browser storage is unavailable.
+    }
+  }, [pack]);
 
   async function verifyCandidate(candidate: SignedEvidencePack) {
     if (isAlreadyVerifiedActivePack(candidate, pack, verification, Boolean(outcome))) {
