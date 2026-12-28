@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { InMemoryNonceStore, verifyReceipt } from "@priormesh/consent-receipt";
+import { createLocalPayerEnvironments } from "./local-payer-key.mjs";
 
 const sites = [
   { name: "clinic", network: "priormesh_clinic", url: "http://[::1]:5173/" },
@@ -11,6 +11,7 @@ const sites = [
 ];
 const serverPath = fileURLToPath(new URL("./serve_sites.mjs", import.meta.url));
 const checkerPath = fileURLToPath(new URL("../vendor/agentic-web/conformance/check_site.mjs", import.meta.url));
+const { buildEnvironment, serverEnvironment } = createLocalPayerEnvironments();
 
 function waitForExit(child) {
   return new Promise((resolve) => {
@@ -93,7 +94,11 @@ async function checkPayerApi() {
     throw new Error(`Payer decision route failed its local CORS check (HTTP ${decisionResponse.status}).`);
   }
   const result = await decisionResponse.json();
-  const publicKeyDocument = JSON.parse(readFileSync(new URL("./local-payer-public-key.json", import.meta.url), "utf8"));
+  const publicKeyResponse = await fetch(`${payerOrigin}/payer-public-key.json`);
+  if (!publicKeyResponse.ok) {
+    throw new Error(`Local Payer public key returned HTTP ${publicKeyResponse.status}.`);
+  }
+  const publicKeyDocument = await publicKeyResponse.json();
   const publicKey = {
     kty: publicKeyDocument.kty,
     crv: publicKeyDocument.crv,
@@ -109,7 +114,7 @@ async function checkPayerApi() {
   if (!verification.valid) {
     throw new Error(`Payer API receipt did not verify locally: ${verification.reason ?? "invalid receipt"}`);
   }
-  console.log("Payer local API smoke: requirements and decision routes passed; signed receipt verified with the local demo public key.");
+  console.log("Payer local API smoke: requirements and decision routes passed; signed receipt verified with the ephemeral local public key.");
 }
 
 async function checkAppealsDeniedFlow() {
@@ -198,7 +203,16 @@ function runCheck(site) {
   });
 }
 
-const server = spawn(process.execPath, ["--experimental-strip-types", serverPath], { stdio: ["ignore", "pipe", "pipe"] });
+const build = spawn("npm", ["run", "build"], { stdio: "inherit", env: buildEnvironment });
+const buildResult = await waitForExit(build);
+if (buildResult.code !== 0) {
+  throw new Error(`Local conformance build failed with exit code ${buildResult.code}.`);
+}
+
+const server = spawn(process.execPath, ["--experimental-strip-types", serverPath], {
+  stdio: ["ignore", "pipe", "pipe"],
+  env: serverEnvironment,
+});
 const serverExit = waitForExit(server);
 server.stdout.pipe(process.stdout);
 server.stderr.pipe(process.stderr);

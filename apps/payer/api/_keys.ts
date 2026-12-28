@@ -1,8 +1,3 @@
-import { DEV_DEMO_PRIVATE_KEY_JWK } from "./_dev-key.js";
-
-const DEMO_KID = "priormesh-payer-demo-v1";
-const DEMO_ISSUER = "https://payer.priormesh.example";
-
 export interface SigningConfiguration {
   privateKeyJwk: JsonWebKey;
   kid: string;
@@ -33,13 +28,13 @@ export function getSigningConfiguration(): SigningConfiguration {
   const issuer = process.env.PAYER_ISSUER_ORIGIN;
   const kid = process.env.PAYER_SIGNING_KEY_ID;
 
-  if (process.env.NODE_ENV === "production" && (!configuredKey || !issuer || !kid)) {
-    throw new Error("Production payer signing environment is incomplete.");
+  if (!configuredKey || !issuer || !kid) {
+    throw new Error("Payer signing environment is incomplete.");
   }
 
   return {
-    privateKeyJwk: configuredKey ? parsePrivateKey(configuredKey) : DEV_DEMO_PRIVATE_KEY_JWK,
-    kid: kid ?? DEMO_KID,
-    issuer: issuer ?? DEMO_ISSUER,
+    privateKeyJwk: parsePrivateKey(configuredKey),
+    kid,
+    issuer,
   };
 }

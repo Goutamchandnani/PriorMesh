@@ -1,8 +1,10 @@
 # PriorMesh
 
+**Live sites:** [Clinic](https://priormesh-clinic.vercel.app) · [Payer](https://priormesh-payer.vercel.app) · [Appeals](https://priormesh-appeals.vercel.app)
+
 Prior authorisation can delay scans and treatment, while moving complete patient records between organisations creates avoidable data-exposure risk. **PriorMesh** demonstrates a smaller exchange: three independent Open Agentic Web sites use named, coded fields to complete a synthetic prior-authorisation workflow, and the payer returns a signed, expiring decision receipt.
 
-All examples use synthetic data. This is a demonstration, not a real coverage determination or a production trust service.
+PriorMesh conforms to `cognizant-ai-labs/agentic-web` Worldwide Agentic Web MVP Profile 0.3. It uses synthetic demo data and **FHIR-aligned coded fields**; it is licensed under **Apache 2.0**. This is a demonstration, not a real coverage determination or a production trust service.
 
 ## Try the live sites
 
@@ -95,7 +97,7 @@ In-memory nonce tracking protects only the current JavaScript context. Productio
 
 ![Appeals independent verification](docs/screenshots/appeals-verification.png)
 
-**Demo video:** [Demo video — adding before submission]
+**Demo video:** [Demo Video (YouTube, 1:58)](https://www.youtube.com/watch?v=Y-mWHKQOPuw)
 
 ### Local development and checks
 

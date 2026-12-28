@@ -10,8 +10,12 @@ const sites = [
   { name: "payer", port: 5174, root: fileURLToPath(new URL("../apps/payer/dist/", import.meta.url)) },
   { name: "appeals", port: 5175, root: fileURLToPath(new URL("../apps/appeals/dist/", import.meta.url)) },
 ];
-const localPayerPublicKey = fileURLToPath(new URL("./local-payer-public-key.json", import.meta.url));
 const payerApiDirectory = new URL("../apps/payer/api/", import.meta.url);
+const localPayerPublicKeyText = process.env.LOCAL_PAYER_PUBLIC_KEY_JSON;
+if (!localPayerPublicKeyText || !process.env.PAYER_SIGNING_KEY_JWK ||
+    !process.env.PAYER_SIGNING_KEY_ID || !process.env.PAYER_ISSUER_ORIGIN) {
+  throw new Error("The local payer server requires its in-memory ephemeral signing configuration.");
+}
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -177,10 +181,18 @@ function createSiteServer(site) {
       return;
     }
 
+    if (site.name === "payer" && pathname === "/payer-public-key.json") {
+      response.writeHead(200, {
+        ...responseHeaders(pathname, pathname),
+        "Content-Length": Buffer.byteLength(localPayerPublicKeyText),
+      });
+      response.end(request.method === "HEAD" ? undefined : localPayerPublicKeyText);
+      return;
+    }
+
     const root = path.resolve(site.root);
-    const isLocalPayerKey = site.name === "payer" && pathname === "/payer-public-key.json";
-    const filePath = isLocalPayerKey ? localPayerPublicKey : path.resolve(root, `.${pathname}`);
-    if (!isLocalPayerKey && filePath !== root && !filePath.startsWith(`${root}${path.sep}`)) {
+    const filePath = path.resolve(root, `.${pathname}`);
+    if (filePath !== root && !filePath.startsWith(`${root}${path.sep}`)) {
       response.writeHead(403);
       response.end("Forbidden");
       return;

@@ -200,3 +200,25 @@
 - Browser follow-up: No screenshot capture or manual Groq BYOK session was performed; scripted Chrome page checks and unit-level session restore tests were used. No screenshots were changed.
 - Self-review: `phase-6.1` remains unchanged; no `vendor/agentic-web/`, runtime, Payer, or secret/environment files were modified. Exact coded fields remain the only Clinic action output and Appeals summary data; the untrusted peer guard, artifact pins, receipt validation, replay checks, and explicit human confirmation remain in effect. The Appeals agent cannot access the decision-recording action.
 - Built and reviewed by: Junie (`gpt-6-luna`).
+
+## Phase 6.3 — submission README and pre-public safety audit
+
+- Date: 2026-12-28.
+- Asked: Add the public YouTube demo link, put the three live origins at the top of the README, confirm MVP 0.3 / synthetic-data / FHIR-aligned / Apache 2.0 statements, run the pre-public safety audit and full root gates, then commit, push, and tag `phase-6.3` without moving earlier tags.
+- Work: Added the exact 1:58 YouTube link and compact Clinic/Payer/Appeals links under the title. The README now explicitly states conformance to `cognizant-ai-labs/agentic-web` Worldwide Agentic Web MVP Profile 0.3, synthetic demo data, FHIR-aligned coded fields, Apache 2.0, and that PriorMesh is an independent demonstration.
+- Key hygiene: Removed the checked-in local demo private signing JWK and its static public-key fixture. Payer signing now fails closed unless all signing configuration is provided. Local serving/conformance creates a new Ed25519 key pair in memory per run, serves only its public JWK, and gives the Clinic build its matching public-key hash; the private JWK is passed only to the local API server process. Payer, Clinic, and Appeals tests generate test keys in memory and restore prior environment values.
+- Pre-push audit:
+  - Tracked non-example environment-file command: output `0`.
+  - Scanner over tracked and pending non-ignored files: no matches for prohibited certification wording, private JWK fields, common API-key patterns, PEM private-key markers, or literal signing-key assignments.
+  - Root `LICENSE`: confirmed `Apache License`, Version 2.0.
+  - README and app/docs copy reviewed: synthetic-data and independence statements are clear; no endorsement implication or prohibited business/incident claims were found.
+  - The retired local demo key remains present in earlier public Git history; it was a separately disclosed demo key, not the production key. No previous commit or phase tag was rewritten.
+- Verification:
+  - `npm run lint`: PASS.
+  - `npm run typecheck`: PASS in all four workspaces.
+  - `npm test`: PASS; 84 tests across 9 files (Appeals 13, Clinic 20, Payer 20, consent-receipt 31).
+  - `npm run build`: PASS; consent-receipt and all three Vite sites built.
+  - `npm run conformance:local`: PASS; Clinic, Payer, and Appeals each returned `Result: PASS`; local payer API signed-receipt smoke and cross-origin denied Appeals handoff passed.
+  - Local conformance used loopback HTTP; real Otari model acceptance was skipped because `CONFORMANCE_OTARI_API_KEY` was unset.
+- Self-review: Compared the pending changes against `phase-6.2`; changes are limited to the requested README/log updates and the required removal of the source-tree fallback key, its tests, and local ephemeral-key harness. No production public key, policy rules, vendor files, copied runtime, UI, deployment, or earlier tag was changed. `git diff --check` passed.
+- Built and reviewed by: Junie (`gpt-6-luna`).

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createSignedReceipt,
   generateSigningKeyPair,
@@ -34,18 +34,51 @@ interface FetchCall {
 }
 
 const clinicOrigin = "http://[::1]:5173";
-const payerPublicText = readFileSync(new URL("../../../scripts/local-payer-public-key.json", import.meta.url), "utf8");
-const payerPublicDocument = JSON.parse(payerPublicText) as PublicKeyDocument;
+const signingEnvironmentNames = ["PAYER_SIGNING_KEY_JWK", "PAYER_SIGNING_KEY_ID", "PAYER_ISSUER_ORIGIN"] as const;
+const previousSigningEnvironment = Object.fromEntries(
+  signingEnvironmentNames.map((name) => [name, process.env[name]]),
+);
+let payerPublicText: string;
+let payerPublicDocument: PublicKeyDocument;
+let pins: ClinicPeerPins;
+
+beforeAll(async () => {
+  const keyPair = await generateSigningKeyPair();
+  const kid = "priormesh-payer-clinic-test";
+  const issuer = "https://payer.priormesh.example";
+  process.env.PAYER_SIGNING_KEY_JWK = JSON.stringify(keyPair.privateKeyJwk);
+  process.env.PAYER_SIGNING_KEY_ID = kid;
+  process.env.PAYER_ISSUER_ORIGIN = issuer;
+  payerPublicDocument = {
+    kid,
+    issuer,
+    kty: "OKP",
+    crv: "Ed25519",
+    x: keyPair.publicKeyJwk.x ?? "",
+    note: "Ephemeral test key.",
+  };
+  payerPublicText = JSON.stringify(payerPublicDocument);
+  pins = {
+    manifest: `sha256:${createHash("sha256").update(readPayerPublic("agent-manifest.json")).digest("hex")}`,
+    network: `sha256:${createHash("sha256").update(readPayerPublic("priormesh_payer.network.json")).digest("hex")}`,
+    publicKey: `sha256:${createHash("sha256").update(payerPublicText).digest("hex")}`,
+  };
+});
+
+afterAll(() => {
+  for (const name of signingEnvironmentNames) {
+    const value = previousSigningEnvironment[name];
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
+  }
+});
 
 function readPayerPublic(path: string): string {
   return readFileSync(new URL(`../../payer/public/${path}`, import.meta.url), "utf8");
 }
-
-const pins: ClinicPeerPins = {
-  manifest: `sha256:${createHash("sha256").update(readPayerPublic("agent-manifest.json")).digest("hex")}`,
-  network: `sha256:${createHash("sha256").update(readPayerPublic("priormesh_payer.network.json")).digest("hex")}`,
-  publicKey: `sha256:${createHash("sha256").update(payerPublicText).digest("hex")}`,
-};
 
 async function callApiHandler(
   handler: typeof decideHandler | typeof requirementsHandler,
@@ -218,8 +251,8 @@ describe("Clinic prior-authorisation flow", () => {
     expect(calls.at(-1)?.url).toContain("/api/requirements?procedure_code=MRI-LUMBAR");
   });
 
-  it("matches the checked-in default pins to the published payer artifacts", async () => {
-    const peer = await loadPinnedPayer({ fetcher: localPayerFetcher([]), payerOrigin: PAYER_ORIGIN });
+  it("matches supplied pins to the published payer artifacts", async () => {
+    const peer = await loadPinnedPayer({ fetcher: localPayerFetcher([]), payerOrigin: PAYER_ORIGIN, pins });
     expect(peer.artifactPins.valid).toBe(true);
     expect(peer.publicKeyPin.valid).toBe(true);
     expect(peer.keyDocument.kid).toBe(payerPublicDocument.kid);

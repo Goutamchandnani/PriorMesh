@@ -1,6 +1,5 @@
-import { InMemoryNonceStore, verifyReceipt, type SignedReceipt } from "@priormesh/consent-receipt";
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { generateSigningKeyPair, InMemoryNonceStore, verifyReceipt, type SignedReceipt } from "@priormesh/consent-receipt";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import decideHandler from "./decide.ts";
 import requirementsHandler from "./requirements.ts";
 import type { PayerApiRequest, PayerApiResponse } from "./_http.ts";
@@ -25,15 +24,12 @@ interface RequirementsBody {
   rule_id?: unknown;
 }
 
-const publicKeyDocument = JSON.parse(readFileSync(new URL("../../../scripts/local-payer-public-key.json", import.meta.url), "utf8"));
-const publicKeyJwk: JsonWebKey = {
-  kty: publicKeyDocument.kty,
-  crv: publicKeyDocument.crv,
-  x: publicKeyDocument.x,
-  alg: "EdDSA",
-  ext: true,
-  key_ops: ["verify"],
-};
+const signingEnvironmentNames = ["PAYER_SIGNING_KEY_JWK", "PAYER_SIGNING_KEY_ID", "PAYER_ISSUER_ORIGIN"] as const;
+const previousSigningEnvironment = Object.fromEntries(
+  signingEnvironmentNames.map((name) => [name, process.env[name]]),
+);
+let publicKeyDocument: { kid: string; issuer: string; kty: "OKP"; crv: "Ed25519"; x: string; note: string };
+let publicKeyJwk: JsonWebKey;
 const localHeaders = {
   host: "localhost:5174",
   origin: "http://localhost:5173",
@@ -65,6 +61,34 @@ function decide(body: unknown) {
 }
 
 describe("payer decision API", () => {
+  beforeAll(async () => {
+    const keyPair = await generateSigningKeyPair();
+    const kid = "priormesh-payer-test";
+    const issuer = "https://payer.priormesh.example";
+    process.env.PAYER_SIGNING_KEY_JWK = JSON.stringify(keyPair.privateKeyJwk);
+    process.env.PAYER_SIGNING_KEY_ID = kid;
+    process.env.PAYER_ISSUER_ORIGIN = issuer;
+    publicKeyDocument = {
+      kid,
+      issuer,
+      kty: "OKP",
+      crv: "Ed25519",
+      x: keyPair.publicKeyJwk.x ?? "",
+      note: "Ephemeral test key.",
+    };
+    publicKeyJwk = { ...keyPair.publicKeyJwk, alg: "EdDSA", ext: true, key_ops: ["verify"] };
+  });
+
+  afterAll(() => {
+    for (const name of signingEnvironmentNames) {
+      const value = previousSigningEnvironment[name];
+      if (value === undefined) {
+        delete process.env[name];
+      } else {
+        process.env[name] = value;
+      }
+    }
+  });
   it("approves a synthetic MRI request with an expiring cap receipt", async () => {
     const result = await decide({
       request_id: "case-approved-1",
@@ -160,6 +184,27 @@ describe("payer decision API", () => {
     });
 
     expect(result.statusCode).toBe(400);
+  });
+
+  it("fails closed when no signing key is configured", async () => {
+    const configuredKey = process.env.PAYER_SIGNING_KEY_JWK;
+    delete process.env.PAYER_SIGNING_KEY_JWK;
+    try {
+      const result = await decide({
+        request_id: "case-no-key-1",
+        procedure_code: "MRI-LUMBAR",
+        diagnosis_code: "M54.5",
+        plan_tier: "GOLD",
+      });
+      expect(result.statusCode).toBe(503);
+      expect(result.body).toEqual({ error: "Decision signing is unavailable; no signed receipt was issued." });
+    } finally {
+      if (configuredKey === undefined) {
+        delete process.env.PAYER_SIGNING_KEY_JWK;
+      } else {
+        process.env.PAYER_SIGNING_KEY_JWK = configuredKey;
+      }
+    }
   });
 
   it.each(["patient_name", "nhs_number", "ssn", "clinical_notes"])("rejects unexpected %s without echoing its value", async (field) => {

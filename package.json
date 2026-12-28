@@ -15,8 +15,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspace @priormesh/consent-receipt && npm run build --workspace @priormesh/clinic && npm run build --workspace @priormesh/payer && npm run build --workspace @priormesh/appeals",
-    "serve:local": "npm run build && node --experimental-strip-types scripts/serve_sites.mjs",
-    "conformance:local": "npm run build && node scripts/check_local.mjs"
+    "serve:local": "node scripts/serve_local.mjs",
+    "conformance:local": "node scripts/check_local.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

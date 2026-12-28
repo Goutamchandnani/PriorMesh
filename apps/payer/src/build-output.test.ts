@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEV_DEMO_PRIVATE_KEY_JWK } from "../api/_dev-key.ts";
 
 function readFiles(directory: string): string[] {
   if (!existsSync(directory)) {
@@ -37,7 +36,6 @@ describe("payer public and built output", () => {
     }
     expect(output).not.toMatch(/amount\s*:\s*(?:650|920|480)\s*,\s*currency\s*:\s*["']GBP["']/);
     expect(output).not.toMatch(/"d"\s*:/);
-    expect(output).not.toContain(DEV_DEMO_PRIVATE_KEY_JWK.d);
     expect(output).not.toContain("PAYER_SIGNING_KEY_JWK");
   });
 });

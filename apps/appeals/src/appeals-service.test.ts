@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createSignedReceipt,
   generateSigningKeyPair,
@@ -29,7 +28,39 @@ import { registerAppealsActions } from "./site-actions.js";
 
 const payerOrigin = "http://[::1]:5174";
 const appealsOrigin = "http://[::1]:5175";
-const publicKeyDocument = JSON.parse(readFileSync(new URL("../../../scripts/local-payer-public-key.json", import.meta.url), "utf8")) as PayerPublicKeyDocument;
+const signingEnvironmentNames = ["PAYER_SIGNING_KEY_JWK", "PAYER_SIGNING_KEY_ID", "PAYER_ISSUER_ORIGIN"] as const;
+const previousSigningEnvironment = Object.fromEntries(
+  signingEnvironmentNames.map((name) => [name, process.env[name]]),
+);
+let publicKeyDocument: PayerPublicKeyDocument;
+
+beforeAll(async () => {
+  const keyPair = await generateSigningKeyPair();
+  const kid = "priormesh-payer-appeals-test";
+  const issuer = "https://payer.priormesh.example";
+  process.env.PAYER_SIGNING_KEY_JWK = JSON.stringify(keyPair.privateKeyJwk);
+  process.env.PAYER_SIGNING_KEY_ID = kid;
+  process.env.PAYER_ISSUER_ORIGIN = issuer;
+  publicKeyDocument = {
+    kid,
+    issuer,
+    kty: "OKP",
+    crv: "Ed25519",
+    x: keyPair.publicKeyJwk.x ?? "",
+    note: "Ephemeral test key.",
+  };
+});
+
+afterAll(() => {
+  for (const name of signingEnvironmentNames) {
+    const value = previousSigningEnvironment[name];
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
+  }
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
